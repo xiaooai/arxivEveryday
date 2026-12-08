@@ -1,0 +1,55 @@
+{
+  "date": "2026-12-07",
+  "papers": [
+    {
+      "arxiv_id": "2612.06391",
+      "title": "DOLA: Latent Action Representation Learning from Delta Observations",
+      "note": "DOLA 从相邻视频画面发生的变化中学习动作表示，让没标注具体动作的视频也能用于机器人学习。作者用它在不同机器人之间迁移动作，并在真实机械臂上执行了由视频生成的操作计划。"
+    },
+    {
+      "arxiv_id": "2612.06431",
+      "title": "Ψ 0.1: A Steerable Humanoid VLA Model for Long-Horizon Loco-Manipulation",
+      "note": "先让模型预测人形机器人过一段时间应该看到的画面，再让动作模型实时生成朝这个画面前进的全身动作。真机实验涵盖七类任务，最长可以自主完成约五分钟的行走与操作。"
+    },
+    {
+      "arxiv_id": "2612.07966",
+      "title": "A Simple World Action Model",
+      "note": "作者用预训练视觉特征直接预测一段机器人动作，把控制模型简化到一次前向计算。它在训练见过的任务设置中表现接近更复杂的模型，还在真机传送带抓取中做了验证，适合用作快速控制的对照方法。"
+    },
+    {
+      "arxiv_id": "2612.06469",
+      "title": "DejaVenu: Metric-Free Dynamic Spatial Memory for Mobile Robots in Changing Environments",
+      "note": "机器人只用普通相机，把看过的地方和物体存成一张可局部更新的关系图。房间里的东西被搬动时，它可以更新对应地点的记忆，作者用两台真实机器人检验了这种记忆对导航的帮助。"
+    },
+    {
+      "arxiv_id": "2612.07365",
+      "title": "MT-HOI: An Egocentric Motion-Tactile Benchmark for Hand-Object Interaction",
+      "note": "这套数据把第一视角视频、双手触觉和动作捕捉对齐，并逐帧标出手与物体的接触。约百小时的记录覆盖不同物体和操作任务，可用于研究机器人怎样从画面判断接触，以及动作为什么失败。"
+    },
+    {
+      "arxiv_id": "2612.06980",
+      "title": "AutoStageRL: From Human Video to Long-Horizon Loco-Manipulation Across Embodiments",
+      "note": "给一段人类示范视频和机器人描述，系统会把长任务拆成几步，为每一步生成并检查强化学习的奖励。作者用同一段示范训练人形、四足和轮式机器人，展示了跨机型复用任务示范的办法。"
+    },
+    {
+      "arxiv_id": "2612.07741",
+      "title": "MorphMPC: Morphology-Aware Dexterity Transfer Across Embodiments via Differentiable Contact Model Predictive Control",
+      "note": "把人手示范转给不同结构的机器手时，系统会根据实际操作效果重新选择由哪根手指、哪个位置接触物体，再计算控制动作。这个方法适合研究手指数量和形状不同的机器人如何共用人类示范，并已在真机上做了验证。"
+    },
+    {
+      "arxiv_id": "2612.07934",
+      "title": "Cléo: From Robot-Use To Robot-Dev Agents",
+      "note": "Cléo 把搭建环境、生成训练数据、训练和改进控制策略串成一个自动流程。推理主要在开发阶段完成，机器人上机时运行训练好的快速策略，作者展示了精细操作和多臂协作等应用。"
+    },
+    {
+      "arxiv_id": "2612.07980",
+      "title": "AOPSI: Assisted On-Policy Self-Improvement for World Action Models",
+      "note": "机器人先用自己的模型在仿真中尝试任务，失败后系统根据物体状态和位置关系判断原因，做一次辅助纠正，再把成功尝试加入训练。这样可以练到专家示范里较少见的失误和恢复场景。"
+    },
+    {
+      "arxiv_id": "2612.07016",
+      "title": "EleNav: Sim-to-Real Social Navigation in Dynamic Elevator Scenes with a Code World Model",
+      "note": "EleNav 专门训练机器人在人来人往的电梯口进出和让行，在仿真中学习，并在部署时预测行人的动作来修正不安全的路线。作者在真实电梯厅完成了 60 次测试，其中 56 次成功。"
+    }
+  ]
+}
