@@ -1,9 +1,8 @@
 import { arxivIdPattern } from "./arxiv-id";
+import { candidateRelevance } from "./review-policy";
 
 const collections = ["cs/new?show=2000", "cs.RO/new?show=500"];
 const origins = ["https://arxiv.org", "https://export.arxiv.org"];
-const robot = /\b(?:robots?|robotic\w*|embodied|embodiments?|humanoids?|manipulators?)\b/i;
-const topic = /\b(?:vision[- ]language[- ]action|world[- ]action models?|world models?|VLA|polic(?:y|ies)|latent actions?|navigation|manipulation|grasp\w*|locomotion|teleoperation|sim[- ]to[- ]real|tactile|egocentric|spatial reasoning|hand[- ]object|physical reasoning|contact[- ]rich)\b/gi;
 
 type Candidate = { arxiv_id: string; title: string; abstract: string; subjects: string[] };
 
@@ -97,17 +96,6 @@ async function readListing(response: Response) {
   return { date, total, papers };
 }
 
-function relevance(paper: Candidate) {
-  const titleMatches = new Set(paper.title.toLowerCase().match(topic));
-  const abstractMatches = new Set(paper.abstract.toLowerCase().match(topic));
-  const robotics = paper.subjects.includes("cs.RO");
-  const robotTitle = robot.test(paper.title);
-  const robotAbstract = robot.test(paper.abstract);
-  if (!robotics && !robotTitle && !(robotAbstract && (titleMatches.size || abstractMatches.size))) return 0;
-  return Number(robotics) * 5 + Number(robotTitle) * 5 + Number(robotAbstract) * 2
-    + 3 * Math.min(titleMatches.size, 3) + Math.min(abstractMatches.size, 4);
-}
-
 export async function fetchCandidates(date: string) {
   if ([0, 6].includes(new Date(date + "T00:00:00Z").getUTCDay())) {
     return { date, source: null, new_papers: 0, papers: [] };
@@ -125,7 +113,7 @@ export async function fetchCandidates(date: string) {
         if (listing.date !== date) throw new Error("公告日期 " + (listing.date || "未知"));
         if (listing.papers.size !== listing.total) throw new Error("首次发布列表不完整");
         const papers = [...listing.papers.values()]
-          .map((paper) => ({ paper, score: relevance(paper) }))
+          .map((paper) => ({ paper, score: candidateRelevance(paper) }))
           .filter(({ score }) => score > 0)
           .sort((first, second) => second.score - first.score || first.paper.arxiv_id.localeCompare(second.paper.arxiv_id))
           .slice(0, 48)
@@ -138,3 +126,5 @@ export async function fetchCandidates(date: string) {
   }
   throw new Error(failures.join("\n"));
 }
+
+export type CandidateBatch = Awaited<ReturnType<typeof fetchCandidates>>;

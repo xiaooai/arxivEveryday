@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { arxivIdPattern } from "./arxiv-id";
+import { excludedFromDigest } from "./review-policy";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,14 +20,16 @@ const assessmentSchema = z.object({
   evidence: z.number().min(0).max(3).multipleOf(0.5),
   feasibility: z.number().min(0).max(3).multipleOf(0.5),
   topic: z.string().trim().min(2).max(32),
-  experiment: z.string().trim().min(10).max(220).refine((text) => /[\u3400-\u9fff]/.test(text)),
 }).strict();
+
+const translatedAbstract = z.string().trim().min(15).max(4000).refine((text) => /[\u3400-\u9fff]/.test(text));
 
 const paperSchema = z.object({
   arxiv_id: z.string().regex(arxivIdPattern),
   title: z.string().trim().min(1).max(650),
   note: z.string().trim().min(10).max(420).refine((note) => /[\u3400-\u9fff]/.test(note)),
-  assessment: assessmentSchema.optional(),
+  abstract_zh: translatedAbstract.optional(),
+  assessment: assessmentSchema.extend({ experiment: z.string().trim().min(10).max(220).optional() }).optional(),
 }).strict();
 
 export const issueSchema = z.object({
@@ -34,7 +37,18 @@ export const issueSchema = z.object({
   papers: z.array(paperSchema).max(10).refine(
     (papers) => new Set(papers.map(({ arxiv_id }) => arxiv_id)).size === papers.length,
     "Duplicate arXiv ID",
+  ).refine(
+    (papers) => papers.every((paper) => !excludedFromDigest(paper.title, paper.abstract_zh ?? "", paper.note, paper.assessment?.topic ?? "")),
+    "Paper is outside the digest scope",
   ),
+}).strict();
+
+export const dailyPublicationSchema = z.object({
+  date: issueSchema.shape.date,
+  papers: z.array(paperSchema.pick({ arxiv_id: true, note: true }).extend({
+    abstract_zh: translatedAbstract,
+    assessment: assessmentSchema,
+  })).max(10),
 }).strict();
 
 export type Paper = z.infer<typeof paperSchema>;

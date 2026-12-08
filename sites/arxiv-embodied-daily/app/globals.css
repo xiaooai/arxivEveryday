@@ -163,7 +163,9 @@ h1, h2, h3, p { margin: 0; }
 
 .paper-number { padding-top: .38rem; color: #476b56; font: 600 .9rem/1.15 ui-monospace, SFMono-Regular, monospace; }
 .paper h3 { max-width: 65ch; overflow-wrap: anywhere; font-size: clamp(1.15rem, 2.2vw, 1.44rem); font-weight: 750; line-height: 1.35; letter-spacing: -.025em; }
-.paper-note { max-width: 72ch; margin-block: .6rem .75rem; color: #354c3f; font-size: 1rem; line-height: 1.8; overflow-wrap: anywhere; }
+.paper-copy { max-width: 72ch; margin-block: .8rem; }
+.paper-copy h4 { margin: 0 0 .25rem; color: var(--forest); font-size: .9rem; }
+.paper-copy p { color: #354c3f; font-size: 1rem; line-height: 1.75; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .paper-featured {
   margin-top: .95rem;
@@ -181,24 +183,18 @@ h1, h2, h3, p { margin: 0; }
 .paper-score strong { margin-inline-end: .12rem; font-size: 1.3rem; }
 .paper-priority { color: var(--forest); font-weight: 700; }
 .paper-topic { color: var(--muted); overflow-wrap: anywhere; }
-.score-breakdown { display: flex; flex-wrap: wrap; gap: .3rem .9rem; margin-bottom: .8rem; color: var(--muted); font-size: .875rem; line-height: 1.55; }
-.score-breakdown b { color: var(--ink); font-variant-numeric: tabular-nums; }
-
-.research-lead {
+.personal-recommendation {
   max-width: 72ch;
-  margin-bottom: .95rem;
+  margin-block: .75rem .95rem;
   padding: .65rem .85rem;
-  border-inline-start: 2px solid #8aa98c;
+  border-inline-start: 2px solid #a58442;
   border-radius: 0 .3rem .3rem 0;
-  background: #eaf1e6;
+  background: #f7f2e3;
 }
 
-.research-lead h4 { margin: 0 0 .2rem; font-size: .875rem; color: var(--forest); }
-.research-lead p { color: #354c3f; font-size: 1rem; line-height: 1.65; overflow-wrap: anywhere; }
-.personal-recommendation { margin-top: .75rem; background: #f7f2e3; border-inline-start-color: #a58442; }
-.personal-recommendation p { white-space: pre-wrap; }
+.personal-recommendation h4 { margin: 0; font-size: .875rem; color: var(--forest); }
+.personal-recommendation p { color: #354c3f; font-size: 1rem; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .personal-recommendation-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .75rem; margin-bottom: .2rem; }
-.personal-recommendation-header h4 { margin: 0; }
 .personal-recommendation-header span, .personal-recommendation-header a { color: var(--muted); font-size: .875rem; }
 
 .paper-link {

@@ -34,22 +34,20 @@ function PaperEntry({ paper, rank, canEdit }: { paper: ReadingPaper; rank: numbe
           </div>
         )}
         <h3 lang="en">{paper.title}</h3>
-        {paper.note && <p className="paper-note">{paper.note}</p>}
-        {assessment && (
-          <>
-            <p className="score-breakdown">
-              <span>前沿与创新 <b>{assessment.frontier}/4</b></span>
-              <span>方法与证据 <b>{assessment.evidence}/3</b></span>
-              <span>研究可切入性 <b>{assessment.feasibility}/3</b></span>
-            </p>
-            <div className="research-lead">
-              <h4>研究切口</h4>
-              <p>{assessment.experiment}</p>
-            </div>
-          </>
+        {paper.abstract_zh && (
+          <div className="paper-copy">
+            <h4>中文摘要</h4>
+            <p>{paper.abstract_zh}</p>
+          </div>
+        )}
+        {paper.note && (
+          <div className="paper-copy">
+            <h4>推荐理由</h4>
+            <p>{paper.note}</p>
+          </div>
         )}
         {personal && (
-          <div className="research-lead personal-recommendation">
+          <div className="personal-recommendation">
             <div className="personal-recommendation-header">
               <h4>人工推荐</h4>
               {personal.score !== null && <span>人工评分 {personal.score.toFixed(1)}/10</span>}
@@ -118,7 +116,7 @@ export default async function Home({
         <section className="masthead" aria-labelledby="site-title">
           <div className="masthead-inner">
             <h1 id="site-title">具身智能论文日报</h1>
-            <p>追踪 arXiv 具身智能前沿，从值得精读的论文中找到可验证的研究切口。</p>
+            <p>选读 arXiv 前沿论文，关注多模态大模型、人形机器人、机械臂和强化学习。</p>
           </div>
           <div className="edition-date">
             <span>arXiv 公告日期</span>
@@ -171,7 +169,7 @@ export default async function Home({
                 {papers[0]?.assessment ? (
                   <details className="rating-guide">
                     <summary>评分标准</summary>
-                    <p>依据论文摘要评分，前沿与创新 4 分、方法与证据 3 分、研究可切入性 3 分。</p>
+                    <p>依据论文摘要评分，前沿与创新 4 分、方法与证据 3 分、学习与复用价值 3 分。</p>
                     <p>8.5 分起优先精读，7.5 分起建议阅读，其余快速浏览。</p>
                   </details>
                 ) : systemPapers.length > 0 && <p>推荐说明依据论文摘要</p>}

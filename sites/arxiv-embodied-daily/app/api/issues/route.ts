@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   let payload: unknown;
   try {
     const text = await request.text();
-    if (text.length > 32_768) {
+    if (text.length > 64_000) {
       return Response.json({ error: "Issue too large" }, { status: 413 });
     }
     payload = JSON.parse(text);
