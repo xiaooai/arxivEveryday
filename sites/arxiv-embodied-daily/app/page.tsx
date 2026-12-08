@@ -1,6 +1,8 @@
-import { getIssue, listIssues } from "../db/issues";
+import { getPublishedIssue, listIssues } from "../db/issues";
+import { countAdditionalRecommendations, listPersonalRecommendations, type PersonalRecommendation } from "../db/personal-recommendations";
 import firstIssue from "../data/first-issue.json";
 import { hotTopics, isDate, rankPapers, readingPriority, recommendationScore, type Paper } from "../lib/issue";
+import { getChatGPTUser, isIssueOwner } from "./chatgpt-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,8 +15,10 @@ function formatDate(day: string) {
   return dateFormatter.format(new Date(day + "T00:00:00Z"));
 }
 
-function PaperEntry({ paper, rank }: { paper: Paper; rank: number }) {
-  const { assessment } = paper;
+type ReadingPaper = Omit<Paper, "note"> & { note?: string; personal?: PersonalRecommendation };
+
+function PaperEntry({ paper, rank, canEdit }: { paper: ReadingPaper; rank: number; canEdit: boolean }) {
+  const { assessment, personal } = paper;
   const score = assessment ? recommendationScore(assessment) : 0;
   const featured = Boolean(assessment) && rank === 1;
   return (
@@ -30,7 +34,7 @@ function PaperEntry({ paper, rank }: { paper: Paper; rank: number }) {
           </div>
         )}
         <h3 lang="en">{paper.title}</h3>
-        <p className="paper-note">{paper.note}</p>
+        {paper.note && <p className="paper-note">{paper.note}</p>}
         {assessment && (
           <>
             <p className="score-breakdown">
@@ -43,6 +47,16 @@ function PaperEntry({ paper, rank }: { paper: Paper; rank: number }) {
               <p>{assessment.experiment}</p>
             </div>
           </>
+        )}
+        {personal && (
+          <div className="research-lead personal-recommendation">
+            <div className="personal-recommendation-header">
+              <h4>人工推荐</h4>
+              {personal.score !== null && <span>人工评分 {personal.score.toFixed(1)}/10</span>}
+              {canEdit && <a href={`/recommend?date=${personal.date}&paper=${encodeURIComponent(personal.arxiv_id)}`}>编辑推荐</a>}
+            </div>
+            <p>{personal.note}</p>
+          </div>
         )}
         <a
           className="paper-link"
@@ -64,16 +78,27 @@ export default async function Home({
   searchParams: Promise<{ date?: string | string[] }>;
 }) {
   const { date } = await searchParams;
-  const archive = await listIssues();
+  const [archive, extraCounts, user] = await Promise.all([
+    listIssues(), countAdditionalRecommendations(firstIssue), getChatGPTUser(),
+  ]);
   if (!archive.some((issue) => issue.date === firstIssue.date)) {
     archive.push({ date: firstIssue.date, count: firstIssue.papers.length });
     archive.sort((first, second) => second.date.localeCompare(first.date));
   }
   const latest = archive[0].date;
   const selected = typeof date === "string" && isDate(date) ? date : latest;
-  const issue = await getIssue(selected) ?? (selected === firstIssue.date ? firstIssue : null);
-  const papers = rankPapers(issue?.papers ?? []);
-  const hotspots = hotTopics(papers);
+  const [issue, personal] = await Promise.all([getPublishedIssue(selected), listPersonalRecommendations(selected)]);
+  const systemPapers = rankPapers(issue?.papers ?? []);
+  const hotspots = hotTopics(systemPapers);
+  const systemIds = new Set(systemPapers.map(({ arxiv_id }) => arxiv_id));
+  const personalById = new Map(personal.map((entry) => [entry.arxiv_id, entry]));
+  const archiveExtras = new Map(extraCounts.map(({ date, count }) => [date, count]));
+  const papers: ReadingPaper[] = [
+    ...systemPapers.map((paper) => ({ ...paper, personal: personalById.get(paper.arxiv_id) })),
+    ...personal.filter((entry) => !systemIds.has(entry.arxiv_id))
+      .map((entry) => ({ arxiv_id: entry.arxiv_id, title: entry.title, personal: entry })),
+  ];
+  const canEdit = isIssueOwner(user);
 
   return (
     <>
@@ -98,6 +123,7 @@ export default async function Home({
           <div className="edition-date">
             <span>arXiv 公告日期</span>
             <time dateTime={selected}>{selected.replaceAll("-", ".")}</time>
+            {issue && (!user || canEdit) && <a className="recommend-action" href={`/recommend?date=${selected}`}>我来推荐</a>}
           </div>
         </section>
         <div className="reading-layout">
@@ -111,7 +137,7 @@ export default async function Home({
                   aria-current={entry.date === selected ? "page" : undefined}
                 >
                   <time dateTime={entry.date}>{formatDate(entry.date)}</time>
-                  <span>{entry.count} 篇</span>
+                  <span>{entry.count + (archiveExtras.get(entry.date) ?? 0)} 篇</span>
                 </a>
               ))}
             </nav>
@@ -148,11 +174,11 @@ export default async function Home({
                     <p>依据论文摘要评分，前沿与创新 4 分、方法与证据 3 分、研究可切入性 3 分。</p>
                     <p>8.5 分起优先精读，7.5 分起建议阅读，其余快速浏览。</p>
                   </details>
-                ) : <p>推荐说明依据论文摘要</p>}
+                ) : systemPapers.length > 0 && <p>推荐说明依据论文摘要</p>}
               </div>
               {papers.length > 0 ? (
                 <ol className="paper-list">
-                  {papers.map((paper, index) => <PaperEntry key={paper.arxiv_id} paper={paper} rank={index + 1} />)}
+                  {papers.map((paper, index) => <PaperEntry key={paper.arxiv_id} paper={paper} rank={index + 1} canEdit={canEdit} />)}
                 </ol>
               ) : (
                 <div className="empty-state">

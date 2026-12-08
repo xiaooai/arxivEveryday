@@ -1,6 +1,7 @@
+import { arxivIdPattern } from "./arxiv-id";
+
 const collections = ["cs/new?show=2000", "cs.RO/new?show=500"];
 const origins = ["https://arxiv.org", "https://export.arxiv.org"];
-const identifier = /^(?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})$/;
 const robot = /\b(?:robots?|robotic\w*|embodied|embodiments?|humanoids?|manipulators?)\b/i;
 const topic = /\b(?:vision[- ]language[- ]action|world[- ]action models?|world models?|VLA|polic(?:y|ies)|latent actions?|navigation|manipulation|grasp\w*|locomotion|teleoperation|sim[- ]to[- ]real|tactile|egocentric|spatial reasoning|hand[- ]object|physical reasoning|contact[- ]rich)\b/gi;
 
@@ -8,6 +9,27 @@ type Candidate = { arxiv_id: string; title: string; abstract: string; subjects: 
 
 function compact(text: string) {
   return text.replace(/\s+/g, " ").trim();
+}
+
+export async function fetchPaperTitle(arxivId: string) {
+  for (const origin of origins) {
+    try {
+      const response = await fetch(`${origin}/abs/${arxivId}`, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok) continue;
+      let title = "";
+      const html = new HTMLRewriter().on('meta[name="citation_title"]', {
+        element(element) { title = compact(element.getAttribute("content") ?? ""); },
+      });
+      await html.transform(response).text();
+      if (title && title.length <= 650) return title;
+    } catch {
+      // Try the arXiv mirror before asking the owner to enter a title.
+    }
+  }
+  return null;
 }
 
 async function readListing(response: Response) {
@@ -47,7 +69,7 @@ async function readListing(response: Response) {
       element(element) {
         if (!firstPublications) return;
         const id = element.getAttribute("href")?.replace(/^\/abs\//, "");
-        if (id && identifier.test(id)) current.arxiv_id = id;
+        if (id && arxivIdPattern.test(id)) current.arxiv_id = id;
       },
     })
     .on("#articles dd .list-title", { text(text) { if (firstPublications) current.title += text.text; } })

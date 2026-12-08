@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -37,6 +38,11 @@ export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
     email,
     fullName,
   };
+}
+
+export function isIssueOwner(user: ChatGPTUser | null) {
+  const writerEmail = env.ARXIV_ISSUE_WRITER_EMAIL?.trim().toLowerCase();
+  return Boolean(writerEmail) && user?.email.toLowerCase() === writerEmail;
 }
 
 export async function requireChatGPTUser(

@@ -1,7 +1,7 @@
 import { z } from "zod";
+import { arxivIdPattern } from "./arxiv-id";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const arxivIdPattern = /^(?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})$/;
 
 export function isDate(value: string): boolean {
   if (!datePattern.test(value)) return false;

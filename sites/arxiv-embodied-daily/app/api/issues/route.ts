@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { timingSafeEqual } from "node:crypto";
-import { getChatGPTUser } from "../../chatgpt-auth";
+import { getChatGPTUser, isIssueOwner } from "../../chatgpt-auth";
 import { getIssue, listIssues, saveIssue } from "../../../db/issues";
 import { isDate, issueSchema } from "../../../lib/issue";
 
@@ -28,10 +28,7 @@ async function canWriteIssue(request: Request) {
     if (provided.length === expected.length && timingSafeEqual(provided, expected)) return true;
   }
 
-  const writerEmail = env.ARXIV_ISSUE_WRITER_EMAIL?.trim().toLowerCase();
-  if (!writerEmail) return false;
-  const user = await getChatGPTUser();
-  return user?.email.toLowerCase() === writerEmail;
+  return isIssueOwner(await getChatGPTUser());
 }
 
 export async function POST(request: Request) {

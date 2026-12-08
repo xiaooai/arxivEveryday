@@ -1,4 +1,5 @@
 import { desc, eq, sql } from "drizzle-orm";
+import firstIssue from "../data/first-issue.json";
 import { getDb } from "./index";
 import { issues } from "./schema";
 import type { Issue } from "../lib/issue";
@@ -13,6 +14,10 @@ export function listIssues() {
 
 export function getIssue(date: string) {
   return getDb().select().from(issues).where(eq(issues.date, date)).get();
+}
+
+export async function getPublishedIssue(date: string): Promise<Issue | null> {
+  return await getIssue(date) ?? (date === firstIssue.date ? firstIssue : null);
 }
 
 export async function saveIssue(issue: Issue) {
