@@ -4,52 +4,122 @@
     {
       "arxiv_id": "2612.06391",
       "title": "DOLA: Latent Action Representation Learning from Delta Observations",
-      "note": "DOLA 从相邻视频画面发生的变化中学习动作表示，让没标注具体动作的视频也能用于机器人学习。作者用它在不同机器人之间迁移动作，并在真实机械臂上执行了由视频生成的操作计划。"
+      "note": "DOLA 从相邻画面的变化中学习动作表示，让没有动作标签的视频也能用于机器人学习。摘要报告了跨机型的动作迁移，并展示一台真实 Franka 机械臂执行由视频生成的操作计划。",
+      "assessment": {
+        "frontier": 4,
+        "evidence": 2.5,
+        "feasibility": 3,
+        "topic": "视频示范的跨机型迁移",
+        "experiment": "固定视频数据和编码器结构，以帧对直接编码为基线，在留出的相机视角下比较相邻帧差分的动作线性探针误差和下游策略成功率。"
+      }
     },
     {
       "arxiv_id": "2612.06431",
       "title": "Ψ 0.1: A Steerable Humanoid VLA Model for Long-Horizon Loco-Manipulation",
-      "note": "先让模型预测人形机器人过一段时间应该看到的画面，再让动作模型实时生成朝这个画面前进的全身动作。真机实验涵盖七类任务，最长可以自主完成约五分钟的行走与操作。"
+      "note": "先预测人形机器人过一段时间应该看到的画面，再让动作模型实时生成朝这个画面前进的全身动作。真机验证涵盖七项任务，最长可自主执行约五分钟的行走与操作。",
+      "assessment": {
+        "frontier": 4,
+        "evidence": 3,
+        "feasibility": 1.5,
+        "topic": "视觉预测与实时控制",
+        "experiment": "在同一仿真长任务中固定低层控制器，以仅用当前帧的策略为基线，加入未来帧引导，比较新布局下的任务进度和推理延迟。"
+      }
     },
     {
       "arxiv_id": "2612.07966",
       "title": "A Simple World Action Model",
-      "note": "作者用预训练视觉特征直接预测一段机器人动作，把控制模型简化到一次前向计算。它在训练见过的任务设置中表现接近更复杂的模型，还在真机传送带抓取中做了验证，适合用作快速控制的对照方法。"
+      "note": "作者用冻结的预训练视觉特征回归机器人动作，只需一次前向计算。在训练见过的任务设置中，模型表现接近更复杂的方法，并完成了真机传送带抓取验证，适合作为快速控制的基线。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2.5,
+        "feasibility": 3,
+        "topic": "视觉预测与实时控制",
+        "experiment": "固定视觉编码器和演示数据，对照特征直接回归与未来帧辅助控制，在留出物体和布局的测试中同时报告任务成功率和单步延迟。"
+      }
     },
     {
       "arxiv_id": "2612.06469",
       "title": "DejaVenu: Metric-Free Dynamic Spatial Memory for Mobile Robots in Changing Environments",
-      "note": "机器人只用普通相机，把看过的地方和物体存成一张可局部更新的关系图。房间里的东西被搬动时，它可以更新对应地点的记忆，作者用两台真实机器人检验了这种记忆对导航的帮助。"
+      "note": "机器人只用普通相机，把看过的地方和物体存成一张可局部更新的关系图。房间里的东西被搬动时，它可以更新对应地点的记忆，作者用两台真实机器人检验了这种记忆对导航的帮助。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 3,
+        "feasibility": 2,
+        "topic": "变化环境中的空间记忆",
+        "experiment": "用重复走访的 RGB 序列逐步增加物体移位比例，对照固定拓扑记忆与局部更新记忆，报告物体状态识别 F1 和每次更新耗时。"
+      }
     },
     {
       "arxiv_id": "2612.07365",
       "title": "MT-HOI: An Egocentric Motion-Tactile Benchmark for Hand-Object Interaction",
-      "note": "这套数据把第一视角视频、双手触觉和动作捕捉对齐，并逐帧标出手与物体的接触。约百小时的记录覆盖不同物体和操作任务，可用于研究机器人怎样从画面判断接触，以及动作为什么失败。"
+      "note": "这套数据对齐了第一视角视频、双手触觉和动作捕捉，并逐帧标出手与物体的接触。约百小时的记录包括成功操作与模拟失败，适合研究从画面判断接触及定位失败。",
+      "assessment": {
+        "frontier": 3,
+        "evidence": 2.5,
+        "feasibility": 2.5,
+        "topic": "接触建模与灵巧操作",
+        "experiment": "在测试端都只输入视频，以纯视觉训练为基线，比较加入触觉监督后模型在未见物体和手部遮挡子集上的接触检测 F1。"
+      }
     },
     {
       "arxiv_id": "2612.06980",
       "title": "AutoStageRL: From Human Video to Long-Horizon Loco-Manipulation Across Embodiments",
-      "note": "给一段人类示范视频和机器人描述，系统会把长任务拆成几步，为每一步生成并检查强化学习的奖励。作者用同一段示范训练人形、四足和轮式机器人，展示了跨机型复用任务示范的办法。"
+      "note": "给定人类示范视频和机器人描述，系统会分解长任务，并检查自动生成的分阶段奖励是否能提供学习信号。作者用同一段示范训练人形、四足和轮式机器人，展示了跨机型复用示范的办法。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2.5,
+        "feasibility": 2.5,
+        "topic": "视频示范的跨机型迁移",
+        "experiment": "在仿真中随机改变末阶段的摆放位置，固定训练预算，以移除技能连续性约束的策略为对照，比较早期技能保持率和全任务成功率。"
+      }
     },
     {
       "arxiv_id": "2612.07741",
       "title": "MorphMPC: Morphology-Aware Dexterity Transfer Across Embodiments via Differentiable Contact Model Predictive Control",
-      "note": "把人手示范转给不同结构的机器手时，系统会根据实际操作效果重新选择由哪根手指、哪个位置接触物体，再计算控制动作。这个方法适合研究手指数量和形状不同的机器人如何共用人类示范，并已在真机上做了验证。"
+      "note": "把人手示范转给不同结构的机器手时，系统会根据实际操作效果重新选择由哪根手指、哪个位置接触物体，再计算控制动作。这个方法适合研究手指数量和形状不同的机器人如何共用人类示范，并已在真机上做了验证。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2.5,
+        "feasibility": 2,
+        "topic": "接触建模与灵巧操作",
+        "experiment": "对同一段示范在仿真中改变物体表面摩擦，保持低层控制器一致，比较自适应接触与固定指位对应的任务成功率和重规划时间。"
+      }
     },
     {
       "arxiv_id": "2612.07934",
       "title": "Cléo: From Robot-Use To Robot-Dev Agents",
-      "note": "Cléo 把搭建环境、生成训练数据、训练和改进控制策略串成一个自动流程。推理主要在开发阶段完成，机器人上机时运行训练好的快速策略，作者展示了精细操作和多臂协作等应用。"
+      "note": "Cléo 把搭建环境、生成训练数据、训练和改进控制策略串成一个自动流程。推理主要在开发阶段完成，机器人上机时运行训练好的快速策略，摘要主要展示精细操作和多臂协作等应用。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 1.5,
+        "feasibility": 1.5,
+        "topic": "机器人策略自动开发",
+        "experiment": "选一项仿真精细操作，固定初始环境和总训练预算，对照一次生成数据后训练与自动迭代开发，比较成功率和开发耗时。"
+      }
     },
     {
       "arxiv_id": "2612.07980",
       "title": "AOPSI: Assisted On-Policy Self-Improvement for World Action Models",
-      "note": "机器人先用自己的模型在仿真中尝试任务，失败后系统根据物体状态和位置关系判断原因，做一次辅助纠正，再把成功尝试加入训练。这样可以练到专家示范里较少见的失误和恢复场景。"
+      "note": "机器人先用自己的模型在仿真中尝试任务，失败后系统根据物体状态和位置关系辅助纠正，再把成功尝试加入训练。摘要报告了在相同训练预算下对组合任务成功率的提升。",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2,
+        "feasibility": 2.5,
+        "topic": "组合操作中的失败恢复",
+        "experiment": "在 RoboCasa 中固定训练预算和尝试次数，对照统一复位重试与按物体状态纠正，比较未见任务组合的成功率和每次成功所需的尝试次数。"
+      }
     },
     {
       "arxiv_id": "2612.07016",
       "title": "EleNav: Sim-to-Real Social Navigation in Dynamic Elevator Scenes with a Code World Model",
-      "note": "EleNav 专门训练机器人在人来人往的电梯口进出和让行，在仿真中学习，并在部署时预测行人的动作来修正不安全的路线。作者在真实电梯厅完成了 60 次测试，其中 56 次成功。"
+      "note": "EleNav 专门训练机器人在人来人往的电梯口进出和让行，在仿真中学习，并在部署时预测行人的动作来修正不安全的路线。作者在真实电梯厅完成了 60 次测试，其中 56 次成功。",
+      "assessment": {
+        "frontier": 3,
+        "evidence": 3,
+        "feasibility": 2,
+        "topic": "动态人群中的社交导航",
+        "experiment": "在仿真中保持电梯和门的配置不变，逐渐增加人流密度，以基于距离的让行策略为基线，比较预测行人动作后的让行合规率和任务成功率。"
+      }
     }
   ]
 }
