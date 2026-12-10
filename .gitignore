@@ -1,3 +1,7 @@
 .cache/
+/reports/
 __pycache__/
+.env*
+!.env.example
+*.bundle
 .DS_Store
