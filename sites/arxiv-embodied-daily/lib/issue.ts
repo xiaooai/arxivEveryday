@@ -45,6 +45,7 @@ export const issueSchema = z.object({
 
 export const dailyPublicationSchema = z.object({
   date: issueSchema.shape.date,
+  replaces_revision: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   papers: z.array(paperSchema.pick({ arxiv_id: true, note: true }).extend({
     abstract_zh: translatedAbstract,
     assessment: assessmentSchema,

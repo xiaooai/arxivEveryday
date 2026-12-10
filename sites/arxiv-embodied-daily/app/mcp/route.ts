@@ -10,7 +10,7 @@ const serverInfo = { name: "arxiv-embodied-daily", version: "1.0.0" };
 const tools = [
   {
     name: "prepare_daily_issue",
-    description: "核对并读取北京时区目标日期的 arXiv 首次公布论文。省略日期时取北京时间昨天。返回期刊状态和有限大小的候选页，按 next_offset 读完。",
+    description: "核对并读取北京时区目标日期的 arXiv 首次公布论文。省略日期时取北京时间昨天。若日报已发布则返回当前 revision，否则按 next_offset 读完候选。",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object", additionalProperties: false,
@@ -22,12 +22,13 @@ const tools = [
   },
   {
     name: "publish_daily_issue",
-    description: "把已核对的 arXiv 论文及中文摘要、推荐理由和评分写入日报并读回。同一天的重复调用返回已保存的日报。",
+    description: "把已核对的 arXiv 论文及中文摘要、推荐理由和评分写入日报并读回。只有所有者明确要求修订已发布日报时，才提供要替换的当前版本。",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object", additionalProperties: false, required: ["date", "papers"],
       properties: {
         date: { type: "string", description: "核对过的公告日期 YYYY-MM-DD。" },
+        replaces_revision: { type: "string", pattern: "^[0-9a-f]{64}$", description: "用户明确要求修订已发布日报时，填写刚读取的当前 revision。例行发布请省略。" },
         papers: {
           type: "array", maxItems: 10,
           items: {

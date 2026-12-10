@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import firstIssue from "../data/first-issue.json";
 import { getDb } from "./index";
 import { issues } from "./schema";
@@ -27,4 +27,13 @@ export async function saveIssue(issue: Issue) {
     .onConflictDoNothing()
     .returning();
   return inserted[0];
+}
+
+export async function replaceIssue(issue: Issue, previousPapers: Issue["papers"]) {
+  const updated = await getDb()
+    .update(issues)
+    .set({ papers: issue.papers })
+    .where(and(eq(issues.date, issue.date), eq(issues.papers, previousPapers)))
+    .returning();
+  return updated[0];
 }

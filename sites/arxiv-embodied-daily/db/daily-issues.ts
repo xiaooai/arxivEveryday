@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { fetchCandidates } from "../lib/arxiv";
-import { dailyPublicationSchema, issueSchema } from "../lib/issue";
+import { dailyPublicationSchema, issueSchema, type Issue } from "../lib/issue";
 import { reviewInstructions } from "../lib/review-policy";
 import { getDb } from "./index";
-import { getIssue, getPublishedIssue, saveIssue } from "./issues";
+import { getIssue, getPublishedIssue, replaceIssue, saveIssue } from "./issues";
 import { dailyCandidateBatches } from "./schema";
 
 const candidatePageSize = 12;
@@ -13,9 +14,17 @@ function readCandidateBatch(date: string) {
   return getDb().select().from(dailyCandidateBatches).where(eq(dailyCandidateBatches.date, date)).get();
 }
 
+function issueRevision(issue: Issue) {
+  return createHash("sha256").update(JSON.stringify(issue.papers)).digest("hex");
+}
+
+function existingIssueResult(issue: Issue) {
+  return { status: "already_published", date: issue.date, count: issue.papers.length, revision: issueRevision(issue) };
+}
+
 export async function prepareDailyIssue(date: string, offset: number) {
   const existing = await getPublishedIssue(date);
-  if (existing) return { status: "already_published", date, count: existing.papers.length };
+  if (existing) return existingIssueResult(existing);
 
   let snapshot = await readCandidateBatch(date);
   if (!snapshot) {
@@ -35,9 +44,10 @@ export async function prepareDailyIssue(date: string, offset: number) {
   };
 }
 
-export async function publishDailyIssue({ date, papers }: z.infer<typeof dailyPublicationSchema>) {
+export async function publishDailyIssue({ date, papers, replaces_revision: replacesRevision }: z.infer<typeof dailyPublicationSchema>) {
   const existing = await getPublishedIssue(date);
-  if (existing) return { status: "already_published", date, count: existing.papers.length };
+  if (existing && !replacesRevision) return existingIssueResult(existing);
+  if (!existing && replacesRevision) throw new Error("找不到要修订的已发布日报。");
 
   const snapshot = await readCandidateBatch(date);
   if (!snapshot) throw new Error("请先读取并核对这一天的 arXiv 候选。");
@@ -46,11 +56,24 @@ export async function publishDailyIssue({ date, papers }: z.infer<typeof dailyPu
     date,
     papers: papers.map((paper) => ({ ...paper, title: byId.get(paper.arxiv_id) })),
   });
-  const inserted = await saveIssue(issue);
+  let status: "published" | "already_published" | "revised";
+  if (existing && replacesRevision) {
+    const currentRevision = issueRevision(existing);
+    if (currentRevision === issueRevision(issue)) return existingIssueResult(existing);
+    if (currentRevision !== replacesRevision || !await replaceIssue(issue, existing.papers)) {
+      throw new Error("日报版本已变化，请重新读取当前版本后提交修订。");
+    }
+    status = "revised";
+  } else {
+    status = await saveIssue(issue) ? "published" : "already_published";
+  }
   const saved = await getIssue(date);
   if (!saved) throw new Error("日报保存后未能读回，请重试。");
+  const revision = issueRevision(saved);
+  if (status === "revised" && revision !== issueRevision(issue)) {
+    throw new Error("刚保存的修订已有更改，请读取当前日报。");
+  }
   return {
-    status: inserted ? "published" : "already_published",
-    date, count: saved.papers.length, arxiv_ids: saved.papers.map((paper) => paper.arxiv_id),
+    status, date, revision, count: saved.papers.length, arxiv_ids: saved.papers.map((paper) => paper.arxiv_id),
   };
 }
