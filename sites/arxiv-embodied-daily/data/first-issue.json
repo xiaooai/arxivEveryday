@@ -4,7 +4,7 @@
     {
       "arxiv_id": "2612.06391",
       "title": "DOLA: Latent Action Representation Learning from Delta Observations",
-      "note": "值得学的是把相邻观测差分作为动作表征的结构先验，并分别用线性探测与下游策略检验它。参数量、跨机型迁移和 Franka 真机演示提供了互补证据。",
+      "note": "看视频时，把前后两帧放在一起，哪里变了，就能提示机器人刚才做了什么。这篇用这个线索来学动作，还让真实机械臂照着生成的视频去抓东西。",
       "assessment": {
         "frontier": 4,
         "evidence": 2.5,
@@ -15,7 +15,7 @@
     {
       "arxiv_id": "2612.06431",
       "title": "Ψ 0.1: A Steerable Humanoid VLA Model for Long-Horizon Loco-Manipulation",
-      "note": "可以学到未来图像引导动作规划，与全身控制器实时执行之间的分工。七项真机任务同时提供了新场景成功率和长时程任务进度的对比。",
+      "note": "先画出希望机器人下一步看到的画面，再让机器人自己快速决定怎么走、怎么伸手。作者用七项真机任务来检验这套分工，还测了换成没见过的物体和摆放位置后能否做成。",
       "assessment": {
         "frontier": 4,
         "evidence": 3,
@@ -26,7 +26,7 @@
     {
       "arxiv_id": "2612.07966",
       "title": "A Simple World Action Model",
-      "note": "FAR 是一个清晰的对照，便于理解冻结视觉特征和复杂世界建模各自带来的价值。两项仿真基准和真机传送带实验也给出了速度与成功率的比较。",
+      "note": "机械臂看一眼当前画面就能直接决定怎么动，省掉了预测未来画面这一步。在每秒走 6 厘米的真实传送带上，这个简单办法的抓取成功率是 60%，论文对比的两种方法都是 0%。",
       "assessment": {
         "frontier": 3.5,
         "evidence": 2.5,
@@ -37,7 +37,7 @@
     {
       "arxiv_id": "2612.06469",
       "title": "DejaVenu: Metric-Free Dynamic Spatial Memory for Mobile Robots in Changing Environments",
-      "note": "语义场所图怎样支持局部更新，以及 DejaZoo 怎样把物体增删和移位变成可评估的测试，是这篇最值得学的两点。",
+      "note": "东西挪了，机器人只改记忆里那个地方，省得把整间屋子重新画一遍。作者在 12 个反复走访的真实场景里专门加东西、拿走东西和换位置，来测它记得对不对。",
       "assessment": {
         "frontier": 3.5,
         "evidence": 3,
@@ -48,7 +48,7 @@
     {
       "arxiv_id": "2612.07365",
       "title": "MT-HOI: An Egocentric Motion-Tactile Benchmark for Hand-Object Interaction",
-      "note": "价值在于视觉、触觉和动作捕捉时间对齐，并给出逐帧接触真值，适合学习怎样评价遮挡中的接触判断和操作失败。",
+      "note": "光看视频，手一挡住物体，就很难看出到底碰没碰上。这个数据集把视频、双手的触觉和动作记录对准同一时刻，还逐帧标出接触，方便查操作是哪一步出了错。",
       "assessment": {
         "frontier": 3,
         "evidence": 2.5,
@@ -59,7 +59,7 @@
     {
       "arxiv_id": "2612.07741",
       "title": "MorphMPC: Morphology-Aware Dexterity Transfer Across Embodiments via Differentiable Contact Model Predictive Control",
-      "note": "值得学的是以闭环操作效果来选择手指和接触点的对应关系。仿真覆盖不同手部构型，真机还给出了固定对应关系的对照。",
+      "note": "人手示范的动作换一只形状不同的机器手，哪些手指该碰物体的哪里，往往得重新选。作者让机器手根据能不能把活干成来选接触点，真机成功率为 82.5%，固定接触点的对照是 47.5%。",
       "assessment": {
         "frontier": 3.5,
         "evidence": 2.5,
@@ -70,7 +70,7 @@
     {
       "arxiv_id": "2612.07934",
       "title": "Cléo: From Robot-Use To Robot-Dev Agents",
-      "note": "开发阶段离线推理、部署阶段快速控制的分工值得关注。摘要主要给出任务展示，适合快速了解这类开发框架。",
+      "note": "大模型先搭环境、造数据、训练机器人怎么动，真要干活时，机器人就用练好的办法快速反应。论文展示了精细操作和多臂协作，适合看大模型怎样参与机器人开发。",
       "assessment": {
         "frontier": 3.5,
         "evidence": 1.5,
@@ -81,7 +81,7 @@
     {
       "arxiv_id": "2612.07980",
       "title": "AOPSI: Assisted On-Policy Self-Improvement for World Action Models",
-      "note": "它将失败诊断、辅助纠正与策略自身产生的数据连在一起，适合学习怎样在等训练预算下评估闭环恢复能力。",
+      "note": "机器人练到一半卡住时，系统先找出哪一步没做成，帮它纠一下，再让它自己接着干。用这些成功重试的经历继续学，在训练预算相同的情况下，整套组合任务的成功率超过原来的两倍。",
       "assessment": {
         "frontier": 3.5,
         "evidence": 2,
