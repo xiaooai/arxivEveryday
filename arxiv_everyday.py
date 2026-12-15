@@ -24,6 +24,7 @@ RECOMMENDATION_LIMIT = 10
 CANDIDATE_LIMIT = 48
 ASSESSMENT_LIMITS = {"frontier": 4, "evidence": 3, "feasibility": 3}
 POLICY = json.loads((PROJECT / "sites/arxiv-embodied-daily/data/review-policy.json").read_text(encoding="utf-8"))
+ABSTRACT_MAX_LENGTH = POLICY["abstract_max_length"]
 EXCLUDED = re.compile(POLICY["excluded_pattern"], re.IGNORECASE)
 EMBODIMENT = re.compile(POLICY["robot_pattern"], re.IGNORECASE)
 FOCUS = re.compile(POLICY["focus_pattern"], re.IGNORECASE)
@@ -217,10 +218,10 @@ def validate_selection(selection, papers):
         abstract_zh = recommendation.get("abstract_zh")
         if abstract_zh is not None and (
             not isinstance(abstract_zh, str)
-            or not 15 <= len(compact(abstract_zh)) <= 4000
+            or not 15 <= len(compact(abstract_zh)) <= ABSTRACT_MAX_LENGTH
             or not re.search(r"[\u3400-\u9fff]", abstract_zh)
         ):
-            raise ValueError(f"{arxiv_id} 的中文摘要应为 15–4000 字")
+            raise ValueError(f"{arxiv_id} 的中文摘要应为 15–{ABSTRACT_MAX_LENGTH} 字")
         paper = by_id[arxiv_id]
         if EXCLUDED.search(f"{paper.title} {paper.abstract} {abstract_zh or ''} {note}"):
             raise ValueError(f"{arxiv_id} 超出日报筛选范围")
@@ -246,7 +247,7 @@ def render(batch, picks):
         lines.append("北京时间当天是周末，arXiv 无常规新论文公告。")
     else:
         lines.extend([
-            f"共推荐 {len(picks)} 篇。中文摘要译自作者原文。"
+            f"共推荐 {len(picks)} 篇。中文摘要根据作者原文概括。"
             f" [arXiv 新论文列表]({batch['source']})",
             "",
         ])

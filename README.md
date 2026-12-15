@@ -1,6 +1,6 @@
 # arXiv 具身智能日报
 
-每天选读至多 10 篇由 arXiv 首次公布的具身智能论文，提供原文链接、10 分制推荐度、中文摘要和推荐理由。项目支持本地 Markdown 日报和可在线浏览的 ChatGPT Site。[查看在线日报](https://arxiv-embodied-daily.true-tern-3070.chatgpt.site/)
+每天选读至多 10 篇由 arXiv 首次公布的具身智能论文，提供原文链接、10 分制推荐度、中文摘要和推荐理由。每篇摘要用 200 字以内的日常中文讲清问题、做法和关键结果。项目支持本地 Markdown 日报和可在线浏览的 ChatGPT Site。[查看在线日报](https://arxiv-embodied-daily.true-tern-3070.chatgpt.site/)
 
 ## 快速开始
 

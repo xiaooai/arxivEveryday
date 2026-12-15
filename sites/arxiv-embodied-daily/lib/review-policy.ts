@@ -6,6 +6,7 @@ const focus = new RegExp(policy.focus_pattern, "gi");
 const topic = new RegExp(policy.topic_pattern, "gi");
 
 export const reviewInstructions = policy.instructions.join("\n");
+export const abstractMaxLength = policy.abstract_max_length;
 
 export function excludedFromDigest(...parts: string[]) {
   return excluded.test(parts.join(" "));

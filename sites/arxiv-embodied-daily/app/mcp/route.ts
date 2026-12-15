@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getChatGPTUser, isIssueOwner } from "../chatgpt-auth";
 import { prepareDailyIssue, publishDailyIssue } from "../../db/daily-issues";
 import { dailyPublicationSchema, issueSchema, yesterdayInBeijing } from "../../lib/issue";
+import { abstractMaxLength } from "../../lib/review-policy";
 
 const protocolVersion = "2026-07-28";
 const capabilities = { tools: {} };
@@ -35,7 +36,7 @@ const tools = [
             type: "object", additionalProperties: false, required: ["arxiv_id", "abstract_zh", "note", "assessment"],
             properties: {
               arxiv_id: { type: "string" },
-              abstract_zh: { type: "string", minLength: 15, maxLength: 4000 },
+              abstract_zh: { type: "string", minLength: 15, maxLength: abstractMaxLength },
               note: { type: "string", minLength: 10, maxLength: 420 },
               assessment: {
                 type: "object", additionalProperties: false, required: ["frontier", "evidence", "feasibility", "topic"],
@@ -115,7 +116,13 @@ export async function POST(request: Request) {
     }
     return fail("未知日报工具。");
   } catch (error) {
-    if (error instanceof z.ZodError) return fail("日报参数未通过校验，请核对日期、候选 ID、中文摘要和评分后再提交。");
+    if (error instanceof z.ZodError) {
+      const overLimit = error.issues
+        .filter(({ code, path }) => code === "too_big" && path.at(-1) === "abstract_zh")
+        .map(({ path }) => Number(path[1]) + 1);
+      if (overLimit.length) return fail(`请把第 ${overLimit.join("、")} 篇的中文摘要改写到 ${abstractMaxLength} 字以内，保留完整句子后重新提交。`);
+      return fail("日报参数未通过校验，请核对日期、候选 ID、中文摘要和评分后再提交。");
+    }
     return fail(error instanceof Error ? error.message : "日报暂时无法处理，请重试。");
   }
 }

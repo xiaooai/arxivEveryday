@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { arxivIdPattern } from "./arxiv-id";
-import { excludedFromDigest } from "./review-policy";
+import { abstractMaxLength, excludedFromDigest } from "./review-policy";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,13 +22,13 @@ const assessmentSchema = z.object({
   topic: z.string().trim().min(2).max(32),
 }).strict();
 
-const translatedAbstract = z.string().trim().min(15).max(4000).refine((text) => /[\u3400-\u9fff]/.test(text));
+const chineseSummary = z.string().trim().min(15).max(abstractMaxLength).refine((text) => /[\u3400-\u9fff]/.test(text));
 
 const paperSchema = z.object({
   arxiv_id: z.string().regex(arxivIdPattern),
   title: z.string().trim().min(1).max(650),
   note: z.string().trim().min(10).max(420).refine((note) => /[\u3400-\u9fff]/.test(note)),
-  abstract_zh: translatedAbstract.optional(),
+  abstract_zh: chineseSummary.optional(),
   assessment: assessmentSchema.extend({ experiment: z.string().trim().min(10).max(220).optional() }).optional(),
 }).strict();
 
@@ -47,7 +47,7 @@ export const dailyPublicationSchema = z.object({
   date: issueSchema.shape.date,
   replaces_revision: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   papers: z.array(paperSchema.pick({ arxiv_id: true, note: true }).extend({
-    abstract_zh: translatedAbstract,
+    abstract_zh: chineseSummary,
     assessment: assessmentSchema,
   })).max(10),
 }).strict();
