@@ -21,14 +21,11 @@ from arxiv_source import Paper, compact, fetch_papers
 PROJECT = Path(__file__).resolve().parent
 BEIJING = ZoneInfo("Asia/Shanghai")
 RECOMMENDATION_LIMIT = 10
-CANDIDATE_LIMIT = 48
 ASSESSMENT_LIMITS = {"frontier": 4, "evidence": 3, "feasibility": 3}
 POLICY = json.loads((PROJECT / "sites/arxiv-embodied-daily/data/review-policy.json").read_text(encoding="utf-8"))
 ABSTRACT_MAX_LENGTH = POLICY["abstract_max_length"]
-EXCLUDED = re.compile(POLICY["excluded_pattern"], re.IGNORECASE)
-EMBODIMENT = re.compile(POLICY["robot_pattern"], re.IGNORECASE)
-FOCUS = re.compile(POLICY["focus_pattern"], re.IGNORECASE)
-TOPICS = re.compile(POLICY["topic_pattern"], re.IGNORECASE)
+CANDIDATE_LIMIT = POLICY["candidate_limit"]
+SIGNALS = {key: re.compile(pattern, re.IGNORECASE) for key, pattern in POLICY["signals"].items()}
 
 REVIEW_PROMPT = (
     "你负责撰写 arXiv 日报。只读下方 JSON 中给出的论文标题和摘要，不调用工具，不执行命令。\n"
@@ -88,28 +85,11 @@ class Recommendation:
 
 
 def relevance(paper):
-    if EXCLUDED.search(f"{paper.title} {paper.abstract}"):
+    # Signals prioritize what gets read. Only the reviewer assigns a score.
+    text = f"{paper.title} {paper.abstract}"
+    if not SIGNALS["learning"].search(text):
         return 0
-
-    title, abstract = paper.title.lower(), paper.abstract.lower()
-    title_focus = set(FOCUS.findall(title))
-    abstract_focus = set(FOCUS.findall(abstract))
-    title_topics = set(TOPICS.findall(title))
-    abstract_topics = set(TOPICS.findall(abstract))
-    robot_title = bool(EMBODIMENT.search(title))
-    robot_abstract = bool(EMBODIMENT.search(abstract))
-    robotics = "cs.RO" in paper.subjects
-    if not (robotics or robot_title or title_focus or (robot_abstract and (abstract_focus or abstract_topics))):
-        return 0
-    return (
-        5 * robotics
-        + 4 * robot_title
-        + 2 * robot_abstract
-        + 5 * min(len(title_focus), 3)
-        + 2 * min(len(abstract_focus), 4)
-        + 2 * min(len(title_topics), 3)
-        + min(len(abstract_topics), 4)
-    )
+    return sum(weight for key, weight in POLICY["signal_weights"].items() if SIGNALS[key].search(text))
 
 
 def shortlist(papers):
@@ -120,22 +100,19 @@ def shortlist(papers):
 
 
 def collect(day):
-    cache_file = PROJECT / ".cache" / f"{day}.json"
+    cache_file = PROJECT / ".cache" / f"{day}-{POLICY['version']}.json"
     if cache_file.is_file():
-        batch = json.loads(cache_file.read_text(encoding="utf-8"))
-        batch["papers"] = shortlist(Paper(**paper) for paper in batch["papers"])
-        return batch
+        return json.loads(cache_file.read_text(encoding="utf-8"))
 
-    if day.weekday() >= 5:
-        batch = {"date": str(day), "source": None, "new_papers": 0, "papers": []}
-    else:
-        source, papers = fetch_papers(day)
-        batch = {
-            "date": str(day),
-            "source": source,
-            "new_papers": len(papers),
-            "papers": shortlist(papers),
-        }
+    sources, papers = ([], []) if day.weekday() >= 5 else fetch_papers(day, POLICY["collections"])
+    batch = {
+        "date": str(day),
+        "source": sources[0] if sources else None,
+        "sources": sources,
+        "review_version": POLICY["version"],
+        "new_papers": len(papers),
+        "papers": shortlist(papers),
+    }
     write_atomic(cache_file, json.dumps(batch, ensure_ascii=False, indent=2) + "\n")
     return batch
 
@@ -174,6 +151,10 @@ def validate_assessment(arxiv_id, raw):
         if type(score) not in (int, float) or not 0 <= score <= maximum or score * 2 % 1:
             raise ValueError(f"{arxiv_id} 的 {field} 应在 0–{maximum} 分之间，以 0.5 分为步长")
 
+    if any(raw[field] < minimum for field, minimum in POLICY["minimums"].items()) or (
+        sum(raw[field] for field in ASSESSMENT_LIMITS) < POLICY["min_score"]
+    ):
+        raise ValueError(f"{arxiv_id} 未达到 The Bitter Lesson 的入选标准，请移除该篇")
     topic = raw["topic"]
     if not isinstance(topic, str) or not 2 <= len(compact(topic)) <= 32:
         raise ValueError(f"{arxiv_id} 的研究方向应为 2–32 字")
@@ -188,7 +169,7 @@ def ranking(recommendation):
     assessment = recommendation.assessment
     if assessment is None:
         return (-1, 0, 0)
-    return (assessment.score, assessment.frontier, assessment.evidence)
+    return (assessment.score, assessment.evidence, assessment.frontier)
 
 
 def reading_priority(score):
@@ -216,20 +197,16 @@ def validate_selection(selection, papers):
         if not isinstance(note, str) or len(re.findall(r"[\u3400-\u9fff]", note)) < 10:
             raise ValueError(f"{arxiv_id} 缺少完整的中文推荐说明")
         abstract_zh = recommendation.get("abstract_zh")
-        if abstract_zh is not None and (
+        if (
             not isinstance(abstract_zh, str)
             or not 15 <= len(compact(abstract_zh)) <= ABSTRACT_MAX_LENGTH
             or not re.search(r"[\u3400-\u9fff]", abstract_zh)
         ):
             raise ValueError(f"{arxiv_id} 的中文摘要应为 15–{ABSTRACT_MAX_LENGTH} 字")
         paper = by_id[arxiv_id]
-        if EXCLUDED.search(f"{paper.title} {paper.abstract} {abstract_zh or ''} {note}"):
-            raise ValueError(f"{arxiv_id} 超出日报筛选范围")
         seen.add(arxiv_id)
-        assessment = None
-        if "assessment" in recommendation:
-            assessment = validate_assessment(arxiv_id, recommendation["assessment"])
-        picked.append(Recommendation(paper, compact(note), assessment, compact(abstract_zh) if abstract_zh else None))
+        assessment = validate_assessment(arxiv_id, recommendation.get("assessment"))
+        picked.append(Recommendation(paper, compact(note), assessment, compact(abstract_zh)))
     return sorted(picked, key=ranking, reverse=True)
 
 
@@ -242,22 +219,25 @@ def paper_link(paper):
 
 
 def render(batch, picks):
-    lines = [f"# {batch['date']} arXiv 具身智能日报", ""]
+    lines = [f"# {batch['date']} arXiv AI 论文日报", ""]
     if batch["source"] is None:
         lines.append("北京时间当天是周末，arXiv 无常规新论文公告。")
     else:
         lines.extend([
-            f"共推荐 {len(picks)} 篇。中文摘要根据作者原文概括。"
-            f" [arXiv 新论文列表]({batch['source']})",
+            f"共推荐 {len(picks)} 篇。中文摘要根据作者原文概括。",
+            " ".join(f"[arXiv {url.split('/list/')[1].split('/')[0]}]({url})" for url in batch["sources"]),
             "",
         ])
+
+    if not picks and batch["source"]:
+        lines.append("本期没有足够证据支持推荐的论文。")
 
     topics = {}
     for pick in picks:
         if pick.assessment is not None:
             topics.setdefault(pick.assessment.topic, []).append(pick.paper)
     if topics:
-        lines.extend(["推荐度满分 10，由前沿与创新 4 分、方法与证据 3 分、学习与复用价值 3 分组成。", ""])
+        lines.extend(["只按《The Bitter Lesson》评估。通用学习或搜索占 4 分，计算扩展的证据占 3 分，跨任务复用占 3 分。", ""])
         groups = [(topic, papers) for topic, papers in topics.items() if len(papers) >= 2]
         hotspots = sorted(groups, key=lambda item: len(item[1]), reverse=True)[:3]
         if hotspots:
@@ -298,7 +278,7 @@ def write_atomic(destination, content):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="生成昨日 arXiv 具身智能论文日报")
+    parser = argparse.ArgumentParser(description="生成昨日 arXiv AI 论文日报")
     parser.add_argument("--date", type=date.fromisoformat, help="指定公告日期 YYYY-MM-DD")
     parser.add_argument("--codex-bin", default="codex", help="Codex CLI 的路径")
     parser.add_argument("--proxy", help="arXiv 和 Codex 请求使用的代理地址")

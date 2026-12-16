@@ -8,10 +8,6 @@ from datetime import date, datetime
 from html.parser import HTMLParser
 
 
-COLLECTIONS = (
-    ("cs", 2000),
-    ("cs.RO", 500),
-)
 MIRRORS = ("https://arxiv.org", "https://export.arxiv.org")
 ARXIV_ID = re.compile(r"(?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})")
 SUBJECT = re.compile(r"\(([a-z]+\.[A-Z][A-Z])\)")
@@ -102,13 +98,16 @@ class NewListing(HTMLParser):
             self.total = int(total[1])
 
 
-def fetch_papers(day: date):
-    errors = []
+def fetch_papers(day: date, collections):
+    sources, pool = [], {}
     last_request = float("-inf")
-    for collection, page_size in COLLECTIONS:
+    for config in collections:
+        collection, page_size = config["name"], config["page_size"]
+        errors = []
         for mirror in MIRRORS:
             listing_url = f"{mirror}/list/{collection}/new?show={page_size}"
             papers = {}
+            total = None
             try:
                 while True:
                     url = listing_url
@@ -125,12 +124,18 @@ def fetch_papers(day: date):
                         raise ValueError(f"页面公告日期为 {listing.day or '未知'}")
                     if listing.total is None:
                         raise ValueError("页面没有可验证的首次发布列表")
+                    if total is not None and listing.total != total:
+                        raise ValueError("翻页时 arXiv 首发总数变化")
+                    total = listing.total
                     previous_count = len(papers)
                     papers.update((paper.arxiv_id, paper) for paper in listing.papers)
                     if len(papers) == listing.total:
-                        return listing_url, list(papers.values())
+                        sources.append(listing_url)
+                        pool.update(papers)
+                        break
                     if len(papers) <= previous_count or len(papers) > listing.total:
                         raise ValueError("首次发布列表未能完整读取")
+                break
             except subprocess.CalledProcessError as error:
                 message = error.stderr.decode("utf-8", errors="replace").strip()
                 errors.append(f"{listing_url} — {message}")
@@ -138,5 +143,7 @@ def fetch_papers(day: date):
                 errors.append(f"{listing_url} — 连接超时")
             except ValueError as error:
                 errors.append(f"{listing_url} — {error}")
-    details = "\n".join(errors)
-    raise RuntimeError(f"未能读取 {day} 的 arXiv 公告。\n{details}")
+        else:
+            details = "\n".join(errors)
+            raise RuntimeError(f"未能读取 {day} 的 arXiv 公告。\n{details}")
+    return sources, list(pool.values())

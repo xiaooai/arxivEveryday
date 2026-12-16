@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "具身智能论文日报",
-  description: "每日推荐 arXiv 具身智能、机器人学习和相关领域的前沿论文。",
+  title: "AI 论文日报 · arXiv",
+  description: "用《The Bitter Lesson》的视角选读 arXiv 新论文，关注通用学习和搜索如何利用更多计算找到更好的解法。",
   icons: {
     icon: [
       { url: "/favicon.png", sizes: "32x32", type: "image/png" },

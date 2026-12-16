@@ -1,7 +1,6 @@
 import { arxivIdPattern } from "./arxiv-id";
-import { candidateRelevance } from "./review-policy";
+import { collections, reviewVersion, shortlist } from "./review-policy";
 
-const collections = ["cs/new?show=2000", "cs.RO/new?show=500"];
 const origins = ["https://arxiv.org", "https://export.arxiv.org"];
 
 type Candidate = { arxiv_id: string; title: string; abstract: string; subjects: string[] };
@@ -96,35 +95,56 @@ async function readListing(response: Response) {
   return { date, total, papers };
 }
 
-export async function fetchCandidates(date: string) {
-  if ([0, 6].includes(new Date(date + "T00:00:00Z").getUTCDay())) {
-    return { date, source: null, new_papers: 0, papers: [] };
-  }
-
+// Verify all pages of one collection before merging it into the daily pool.
+async function readCollection(date: string, name: string, size: number, request: (url: string) => Promise<Response>) {
   const failures: string[] = [];
-  for (const collection of collections) {
-    for (const origin of origins) {
-      const source = origin + "/list/" + collection;
-      if (failures.length) await new Promise((resolve) => setTimeout(resolve, 3000));
-      try {
-        const response = await fetch(source, { signal: AbortSignal.timeout(15_000) });
+  for (const origin of origins) {
+    const source = origin + "/list/" + name + "/new?show=" + size;
+    const papers = new Map<string, Candidate>();
+    let total: number | undefined;
+    try {
+      do {
+        const before = papers.size;
+        const response = await request(source + (before ? "&skip=" + before : ""));
         if (!response.ok) throw new Error("HTTP " + response.status);
         const listing = await readListing(response);
         if (listing.date !== date) throw new Error("公告日期 " + (listing.date || "未知"));
-        if (listing.papers.size !== listing.total) throw new Error("首次发布列表不完整");
-        const papers = [...listing.papers.values()]
-          .map((paper) => ({ paper, score: candidateRelevance(paper) }))
-          .filter(({ score }) => score > 0)
-          .sort((first, second) => second.score - first.score || first.paper.arxiv_id.localeCompare(second.paper.arxiv_id))
-          .slice(0, 48)
-          .map(({ paper }) => paper);
-        return { date, source, new_papers: listing.total, papers };
-      } catch (error) {
-        failures.push(source + " " + (error instanceof Error ? error.message : "请求失败"));
-      }
+        total ??= listing.total;
+        if (total < 0 || listing.total !== total) throw new Error("无法核对首发总数");
+        for (const [id, paper] of listing.papers) papers.set(id, paper);
+        if (papers.size > total || (papers.size !== total && papers.size === before)) {
+          throw new Error("首次发布列表不完整");
+        }
+      } while (papers.size < total);
+      return { source, papers };
+    } catch (error) {
+      failures.push(source + " " + (error instanceof Error ? error.message : "请求失败"));
     }
   }
   throw new Error(failures.join("\n"));
+}
+
+export async function fetchCandidates(date: string) {
+  const sources: string[] = [];
+  const pool = new Map<string, Candidate>();
+  if (![0, 6].includes(new Date(date + "T00:00:00Z").getUTCDay())) {
+    let lastRequest = 0;
+    const request = async (url: string) => {
+      const wait = 3000 - (Date.now() - lastRequest);
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      lastRequest = Date.now();
+      return fetch(url, { signal: AbortSignal.timeout(15_000) });
+    };
+    for (const { name, page_size } of collections) {
+      const result = await readCollection(date, name, page_size, request);
+      sources.push(result.source);
+      for (const [id, paper] of result.papers) pool.set(id, paper);
+    }
+  }
+  return {
+    date, source: sources[0] ?? null, sources, new_papers: pool.size,
+    review_version: reviewVersion, papers: shortlist(pool.values()),
+  };
 }
 
 export type CandidateBatch = Awaited<ReturnType<typeof fetchCandidates>>;

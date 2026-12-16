@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getChatGPTUser, isIssueOwner } from "../chatgpt-auth";
 import { prepareDailyIssue, publishDailyIssue } from "../../db/daily-issues";
 import { dailyPublicationSchema, issueSchema, yesterdayInBeijing } from "../../lib/issue";
-import { abstractMaxLength } from "../../lib/review-policy";
+import { abstractMaxLength, candidateLimit, minimums, minimumScore } from "../../lib/review-policy";
 
 const protocolVersion = "2026-07-28";
 const capabilities = { tools: {} };
@@ -17,7 +17,7 @@ const tools = [
       type: "object", additionalProperties: false,
       properties: {
         date: { type: "string", description: "公告日期 YYYY-MM-DD。默认北京时间昨天。" },
-        offset: { type: "integer", minimum: 0, maximum: 48 },
+        offset: { type: "integer", minimum: 0, maximum: candidateLimit },
       },
     },
   },
@@ -41,9 +41,9 @@ const tools = [
               assessment: {
                 type: "object", additionalProperties: false, required: ["frontier", "evidence", "feasibility", "topic"],
                 properties: {
-                  frontier: { type: "number", minimum: 0, maximum: 4, multipleOf: 0.5 },
-                  evidence: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5 },
-                  feasibility: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5 },
+                  frontier: { type: "number", minimum: minimums.frontier, maximum: 4, multipleOf: 0.5, description: "通用学习或搜索替代人工设计的程度" },
+                  evidence: { type: "number", minimum: minimums.evidence, maximum: 3, multipleOf: 0.5, description: "计算扩展的实验证据" },
+                  feasibility: { type: "number", minimum: minimums.feasibility, maximum: 3, multipleOf: 0.5, description: "换任务时摆脱额外人工规则的程度" },
                   topic: { type: "string", minLength: 2, maxLength: 32 },
                 },
               },
@@ -64,7 +64,7 @@ const requestSchema = z.object({
 const callSchema = z.object({ name: z.string(), arguments: z.unknown().optional() });
 const prepareSchema = z.object({
   date: issueSchema.shape.date.optional(),
-  offset: z.number().int().min(0).max(48).default(0),
+  offset: z.number().int().min(0).max(candidateLimit).default(0),
 }).strict();
 
 function toolResult(value: object) {
@@ -121,6 +121,9 @@ export async function POST(request: Request) {
         .filter(({ code, path }) => code === "too_big" && path.at(-1) === "abstract_zh")
         .map(({ path }) => Number(path[1]) + 1);
       if (overLimit.length) return fail(`请把第 ${overLimit.join("、")} 篇的中文摘要改写到 ${abstractMaxLength} 字以内，保留完整句子后重新提交。`);
+      if (error.issues.some(({ path }) => path.includes("assessment"))) {
+        return fail(`请检查评分。仅收录总分至少 ${minimumScore} 分，三项分别至少 ${minimums.frontier}、${minimums.evidence}、${minimums.feasibility} 分的论文。移除未达标项，保留原评分。`);
+      }
       return fail("日报参数未通过校验，请核对日期、候选 ID、中文摘要和评分后再提交。");
     }
     return fail(error instanceof Error ? error.message : "日报暂时无法处理，请重试。");

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { arxivIdPattern } from "./arxiv-id";
-import { abstractMaxLength, excludedFromDigest } from "./review-policy";
+import { abstractMaxLength, minimumScore, minimums, reviewVersion } from "./review-policy";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,20 +16,23 @@ export function yesterdayInBeijing(): string {
 }
 
 const assessmentSchema = z.object({
-  frontier: z.number().min(0).max(4).multipleOf(0.5),
-  evidence: z.number().min(0).max(3).multipleOf(0.5),
-  feasibility: z.number().min(0).max(3).multipleOf(0.5),
+  frontier: z.number().min(minimums.frontier).max(4).multipleOf(0.5),
+  evidence: z.number().min(minimums.evidence).max(3).multipleOf(0.5),
+  feasibility: z.number().min(minimums.feasibility).max(3).multipleOf(0.5),
   topic: z.string().trim().min(2).max(32),
 }).strict();
 
 const chineseSummary = z.string().trim().min(15).max(abstractMaxLength).refine((text) => /[\u3400-\u9fff]/.test(text));
+const meetsThreshold = (assessment: z.infer<typeof assessmentSchema>) => recommendationScore(assessment) >= minimumScore;
 
 const paperSchema = z.object({
   arxiv_id: z.string().regex(arxivIdPattern),
   title: z.string().trim().min(1).max(650),
   note: z.string().trim().min(10).max(420).refine((note) => /[\u3400-\u9fff]/.test(note)),
   abstract_zh: chineseSummary.optional(),
-  assessment: assessmentSchema.extend({ experiment: z.string().trim().min(10).max(220).optional() }).optional(),
+  assessment: assessmentSchema.extend({ experiment: z.string().trim().min(10).max(220).optional() })
+    .refine(meetsThreshold).optional(),
+  review_version: z.string().optional(),
 }).strict();
 
 export const issueSchema = z.object({
@@ -37,10 +40,7 @@ export const issueSchema = z.object({
   papers: z.array(paperSchema).max(10).refine(
     (papers) => new Set(papers.map(({ arxiv_id }) => arxiv_id)).size === papers.length,
     "Duplicate arXiv ID",
-  ).refine(
-    (papers) => papers.every((paper) => !excludedFromDigest(paper.title, paper.abstract_zh ?? "", paper.note, paper.assessment?.topic ?? "")),
-    "Paper is outside the digest scope",
-  ),
+  ).transform((papers): typeof papers => papers.map((paper) => ({ ...paper, review_version: reviewVersion }))),
 }).strict();
 
 export const dailyPublicationSchema = z.object({
@@ -48,7 +48,7 @@ export const dailyPublicationSchema = z.object({
   replaces_revision: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   papers: z.array(paperSchema.pick({ arxiv_id: true, note: true }).extend({
     abstract_zh: chineseSummary,
-    assessment: assessmentSchema,
+    assessment: assessmentSchema.refine(meetsThreshold),
   })).max(10),
 }).strict();
 
@@ -66,11 +66,13 @@ export function readingPriority(score: number) {
 }
 
 export function rankPapers(papers: Paper[]) {
+  const current = papers.every((paper) => paper.review_version === reviewVersion);
   return [...papers].sort(({ assessment: first }, { assessment: second }) => {
     if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
+    const byMechanism = second.frontier - first.frontier;
+    const byEvidence = second.evidence - first.evidence;
     return recommendationScore(second) - recommendationScore(first)
-      || second.frontier - first.frontier
-      || second.evidence - first.evidence;
+      || (current ? byEvidence || byMechanism : byMechanism || byEvidence);
   });
 }
 

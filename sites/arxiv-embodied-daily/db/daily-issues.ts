@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { fetchCandidates } from "../lib/arxiv";
 import { dailyPublicationSchema, issueSchema, type Issue } from "../lib/issue";
-import { reviewInstructions } from "../lib/review-policy";
+import { reviewInstructions, reviewVersion } from "../lib/review-policy";
 import { getDb } from "./index";
 import { getIssue, getPublishedIssue, replaceIssue, saveIssue } from "./issues";
 import { dailyCandidateBatches } from "./schema";
@@ -27,17 +27,19 @@ export async function prepareDailyIssue(date: string, offset: number) {
   if (existing) return existingIssueResult(existing);
 
   let snapshot = await readCandidateBatch(date);
-  if (!snapshot) {
+  if (snapshot?.batch.review_version !== reviewVersion) {
     const batch = await fetchCandidates(date);
-    await getDb().insert(dailyCandidateBatches).values({ date, batch }).onConflictDoNothing().run();
+    await getDb().insert(dailyCandidateBatches).values({ date, batch }).onConflictDoUpdate({
+      target: dailyCandidateBatches.date, set: { batch },
+    }).run();
     snapshot = await readCandidateBatch(date);
     if (!snapshot) throw new Error("未能保存 arXiv 候选快照，请重试。");
   }
 
-  const { source, new_papers, papers } = snapshot.batch;
+  const { source, sources, new_papers, papers } = snapshot.batch;
   const end = offset + candidatePageSize;
   return {
-    status: "ready", date, source, new_papers, candidate_count: papers.length,
+    status: "ready", date, source, sources, new_papers, candidate_count: papers.length,
     next_offset: end < papers.length ? end : null,
     rules: offset === 0 ? reviewInstructions : undefined,
     papers: papers.slice(offset, end),
@@ -51,6 +53,9 @@ export async function publishDailyIssue({ date, papers, replaces_revision: repla
 
   const snapshot = await readCandidateBatch(date);
   if (!snapshot) throw new Error("请先读取并核对这一天的 arXiv 候选。");
+  if (!existing && snapshot.batch.review_version !== reviewVersion) {
+    throw new Error("筛选标准已更新，请重新获取当天的候选论文。");
+  }
   const byId = new Map(snapshot.batch.papers.map((paper) => [paper.arxiv_id, paper.title]));
   const issue = issueSchema.parse({
     date,

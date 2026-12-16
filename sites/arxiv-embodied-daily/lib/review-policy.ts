@@ -1,32 +1,31 @@
 import policy from "../data/review-policy.json";
 
-const excluded = new RegExp(policy.excluded_pattern, "i");
-const robot = new RegExp(policy.robot_pattern, "i");
-const focus = new RegExp(policy.focus_pattern, "gi");
-const topic = new RegExp(policy.topic_pattern, "gi");
-
 export const reviewInstructions = policy.instructions.join("\n");
+export const reviewVersion = policy.version;
 export const abstractMaxLength = policy.abstract_max_length;
+export const candidateLimit = policy.candidate_limit;
+export const collections = policy.collections;
+export const minimumScore = policy.min_score;
+export const minimums = policy.minimums;
 
-export function excludedFromDigest(...parts: string[]) {
-  return excluded.test(parts.join(" "));
+const learning = new RegExp(policy.signals.learning, "i");
+const signals = Object.entries(policy.signal_weights).map(([key, weight]) => ({
+  pattern: new RegExp(policy.signals[key as keyof typeof policy.signal_weights], "i"),
+  weight,
+}));
+
+// Retrieve papers for reading. A signal counts once, regardless of terminology
+// frequency, and never contributes to the published assessment.
+export function candidateRelevance(paper: { title: string; abstract: string }) {
+  const text = paper.title + " " + paper.abstract;
+  if (!learning.test(text)) return 0;
+  return signals.reduce((sum, { pattern, weight }) => sum + (pattern.test(text) ? weight : 0), 0);
 }
 
-export function candidateRelevance(paper: { title: string; abstract: string; subjects: string[] }) {
-  if (excludedFromDigest(paper.title, paper.abstract)) return 0;
-
-  const title = paper.title.toLowerCase();
-  const abstract = paper.abstract.toLowerCase();
-  const focusInTitle = new Set(title.match(focus)).size;
-  const focusInAbstract = new Set(abstract.match(focus)).size;
-  const topicsInTitle = new Set(title.match(topic)).size;
-  const topicsInAbstract = new Set(abstract.match(topic)).size;
-  const robotics = paper.subjects.includes("cs.RO");
-  const robotInTitle = robot.test(title);
-  const robotInAbstract = robot.test(abstract);
-  if (!robotics && !robotInTitle && !focusInTitle && !(robotInAbstract && (focusInAbstract || topicsInAbstract))) return 0;
-
-  return 5 * Number(robotics) + 4 * Number(robotInTitle) + 2 * Number(robotInAbstract)
-    + 5 * Math.min(focusInTitle, 3) + 2 * Math.min(focusInAbstract, 4)
-    + 2 * Math.min(topicsInTitle, 3) + Math.min(topicsInAbstract, 4);
+export function shortlist<T extends { arxiv_id: string; title: string; abstract: string }>(papers: Iterable<T>) {
+  return Array.from(papers, (paper) => ({ paper, score: candidateRelevance(paper) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.paper.arxiv_id.localeCompare(b.paper.arxiv_id))
+    .slice(0, candidateLimit)
+    .map(({ paper }) => paper);
 }
