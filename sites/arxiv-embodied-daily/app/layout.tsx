@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "AI 论文日报 · arXiv",
-  description: "用《The Bitter Lesson》的视角选读 arXiv 新论文，关注通用学习和搜索如何利用更多计算找到更好的解法。",
+  description: "选读语言模型、多模态、具身智能、智能驾驶和扩散模型的 arXiv 新论文，每个领域两篇，提供原摘要中文译文与推荐理由。",
   icons: {
     icon: [
       { url: "/favicon.png", sizes: "32x32", type: "image/png" },

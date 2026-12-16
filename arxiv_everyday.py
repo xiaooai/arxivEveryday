@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -20,11 +21,12 @@ from arxiv_source import Paper, compact, fetch_papers
 
 PROJECT = Path(__file__).resolve().parent
 BEIJING = ZoneInfo("Asia/Shanghai")
-RECOMMENDATION_LIMIT = 10
 ASSESSMENT_LIMITS = {"frontier": 4, "evidence": 3, "feasibility": 3}
 POLICY = json.loads((PROJECT / "sites/arxiv-embodied-daily/data/review-policy.json").read_text(encoding="utf-8"))
-ABSTRACT_MAX_LENGTH = POLICY["abstract_max_length"]
-CANDIDATE_LIMIT = POLICY["candidate_limit"]
+FIELDS = POLICY["fields"]
+PER_FIELD = POLICY["per_field"]
+RECOMMENDATION_LIMIT = len(FIELDS) * PER_FIELD
+FIELD_PATTERNS = [(name, re.compile(pattern, re.I)) for name, pattern in POLICY["field_patterns"].items()]
 SIGNALS = {key: re.compile(pattern, re.IGNORECASE) for key, pattern in POLICY["signals"].items()}
 
 REVIEW_PROMPT = (
@@ -65,6 +67,11 @@ REVIEW_SCHEMA = {
 
 
 @dataclass(frozen=True)
+class Candidate(Paper):
+    field: str
+
+
+@dataclass(frozen=True)
 class Assessment:
     frontier: float
     evidence: float
@@ -78,7 +85,7 @@ class Assessment:
 
 @dataclass(frozen=True)
 class Recommendation:
-    paper: Paper
+    paper: Candidate
     note: str
     assessment: Optional[Assessment] = None
     abstract_zh: Optional[str] = None
@@ -92,11 +99,26 @@ def relevance(paper):
     return sum(weight for key, weight in POLICY["signal_weights"].items() if SIGNALS[key].search(text))
 
 
+def field_for(paper):
+    # Prefer the research problem over a model mentioned as background.
+    for text in (paper.title, paper.abstract[:360], paper.abstract):
+        for field, pattern in FIELD_PATTERNS:
+            if pattern.search(text):
+                return field
+    return None
+
+
 def shortlist(papers):
-    ranked = [(relevance(paper), paper) for paper in papers]
-    ranked.sort(key=lambda item: (-item[0], item[1].arxiv_id))
-    candidates = [asdict(paper) for score, paper in ranked if score > 0]
-    return candidates[:CANDIDATE_LIMIT]
+    groups = {field: [] for field in FIELDS}
+    for paper in {p.arxiv_id: p for p in papers}.values():
+        field = field_for(paper)
+        if field:
+            groups[field].append(paper)
+    candidates = []
+    for field, group in groups.items():
+        group.sort(key=lambda p: (-relevance(p), p.arxiv_id))
+        candidates.extend(dict(asdict(p), field=field) for p in group[:POLICY["candidates_per_field"]])
+    return candidates
 
 
 def collect(day):
@@ -137,7 +159,7 @@ def review(papers, codex_bin):
                 "--output-last-message", str(result), "--color", "never", "-",
             ],
             cwd=temp, input=prompt, encoding="utf-8", stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, check=True, timeout=300,
+            stderr=subprocess.PIPE, check=True, timeout=900,
         )
         return json.loads(result.read_text(encoding="utf-8"))
 
@@ -151,10 +173,6 @@ def validate_assessment(arxiv_id, raw):
         if type(score) not in (int, float) or not 0 <= score <= maximum or score * 2 % 1:
             raise ValueError(f"{arxiv_id} 的 {field} 应在 0–{maximum} 分之间，以 0.5 分为步长")
 
-    if any(raw[field] < minimum for field, minimum in POLICY["minimums"].items()) or (
-        sum(raw[field] for field in ASSESSMENT_LIMITS) < POLICY["min_score"]
-    ):
-        raise ValueError(f"{arxiv_id} 未达到 The Bitter Lesson 的入选标准，请移除该篇")
     topic = raw["topic"]
     if not isinstance(topic, str) or not 2 <= len(compact(topic)) <= 32:
         raise ValueError(f"{arxiv_id} 的研究方向应为 2–32 字")
@@ -175,9 +193,9 @@ def ranking(recommendation):
 def reading_priority(score):
     if score >= 8.5:
         return "优先精读"
-    if score >= 7.5:
+    if score >= POLICY["supplement_below"]:
         return "建议阅读"
-    return "快速浏览"
+    return "补充阅读"
 
 
 def validate_selection(selection, papers):
@@ -199,15 +217,21 @@ def validate_selection(selection, papers):
         abstract_zh = recommendation.get("abstract_zh")
         if (
             not isinstance(abstract_zh, str)
-            or not 15 <= len(compact(abstract_zh)) <= ABSTRACT_MAX_LENGTH
             or not re.search(r"[\u3400-\u9fff]", abstract_zh)
         ):
-            raise ValueError(f"{arxiv_id} 的中文摘要应为 15–{ABSTRACT_MAX_LENGTH} 字")
+            raise ValueError(f"{arxiv_id} 缺少原摘要的完整中文译文")
         paper = by_id[arxiv_id]
         seen.add(arxiv_id)
         assessment = validate_assessment(arxiv_id, recommendation.get("assessment"))
-        picked.append(Recommendation(paper, compact(note), assessment, compact(abstract_zh)))
-    return sorted(picked, key=ranking, reverse=True)
+        picked.append(Recommendation(paper, compact(note), assessment, abstract_zh.strip()))
+    pool = Counter(p.field for p in by_id.values())
+    counts = Counter(p.paper.field for p in picked)
+    for field in FIELDS:
+        expected = min(PER_FIELD, pool[field])
+        if counts[field] != expected:
+            raise ValueError(f"{field}应推荐 {expected} 篇，收到 {counts[field]} 篇")
+    ranked = sorted(picked, key=ranking, reverse=True)
+    return sorted(ranked, key=lambda p: FIELDS.index(p.paper.field))
 
 
 def markdown_text(value):
@@ -224,13 +248,13 @@ def render(batch, picks):
         lines.append("北京时间当天是周末，arXiv 无常规新论文公告。")
     else:
         lines.extend([
-            f"共推荐 {len(picks)} 篇。中文摘要根据作者原文概括。",
+            f"共推荐 {len(picks)} 篇。中文摘要为原文完整翻译，低于 8 分标为补充阅读。",
             " ".join(f"[arXiv {url.split('/list/')[1].split('/')[0]}]({url})" for url in batch["sources"]),
             "",
         ])
 
     if not picks and batch["source"]:
-        lines.append("本期没有足够证据支持推荐的论文。")
+        lines.append("本期没有五个领域的候选论文。")
 
     topics = {}
     for pick in picks:
@@ -247,12 +271,17 @@ def render(batch, picks):
                 lines.append(f"- **{markdown_text(topic)}** {links}")
             lines.append("")
 
+    best = max(picks, key=ranking, default=None)
+    section = None
     for index, pick in enumerate(picks, start=1):
         paper, assessment = pick.paper, pick.assessment
-        lines.extend([f"## {index}. {markdown_text(paper.title)}", ""])
+        if paper.field != section:
+            section = paper.field
+            lines.extend([f"## {section}", ""])
+        lines.extend([f"### {index}. {markdown_text(paper.title)}", ""])
         if assessment is not None:
             score = assessment.score
-            featured = "本期主推 · " if index == 1 else ""
+            featured = "本期主推 · " if pick is best and score >= POLICY["supplement_below"] else ""
             lines.extend([
                 f"**{featured}{score:.1f}/10 · {reading_priority(score)}** · {markdown_text(assessment.topic)}",
                 "",
@@ -314,7 +343,7 @@ def main():
                 print(json.dumps(batch, ensure_ascii=False, indent=2))
                 return 0
 
-            papers = [Paper(**paper) for paper in batch["papers"]]
+            papers = [Candidate(**paper) for paper in batch["papers"]]
             if args.selection:
                 selection = json.loads(args.selection.read_text(encoding="utf-8"))
             else:

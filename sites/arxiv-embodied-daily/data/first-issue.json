@@ -2,92 +2,134 @@
   "date": "2026-12-07",
   "papers": [
     {
-      "arxiv_id": "2612.06391",
-      "title": "DOLA: Latent Action Representation Learning from Delta Observations",
-      "note": "看视频时，把前后两帧放在一起，哪里变了，就能提示机器人刚才做了什么。这篇用这个线索来学动作，还让真实机械臂照着生成的视频去抓东西。",
+      "arxiv_id": "2612.07676",
+      "title": "Minimalist Recursive Self-Improvement: Autonomous Strategy Evolution and Its Stability Limits",
+      "note": "它把解题步骤交给模型自己摸索，还跟踪了策略怎样出现、又怎样被丢掉。只奖励多用工具，可能恰好留住模型已经不需要的步骤。这些题有标准答案，换到难以判分的任务，反馈从哪来仍是问题。",
+      "field": "语言模型",
       "assessment": {
         "frontier": 4,
-        "evidence": 2.5,
-        "feasibility": 3,
-        "topic": "视频示范的跨机型迁移"
-      }
-    },
-    {
-      "arxiv_id": "2612.06431",
-      "title": "Ψ 0.1: A Steerable Humanoid VLA Model for Long-Horizon Loco-Manipulation",
-      "note": "先画出希望机器人下一步看到的画面，再让机器人自己快速决定怎么走、怎么伸手。作者用七项真机任务来检验这套分工，还测了换成没见过的物体和摆放位置后能否做成。",
-      "assessment": {
-        "frontier": 4,
-        "evidence": 3,
-        "feasibility": 1.5,
-        "topic": "视觉预测与实时控制"
-      }
-    },
-    {
-      "arxiv_id": "2612.07966",
-      "title": "A Simple World Action Model",
-      "note": "机械臂看一眼当前画面就能直接决定怎么动，省掉了预测未来画面这一步。在每秒走 6 厘米的真实传送带上，这个简单办法的抓取成功率是 60%，论文对比的两种方法都是 0%。",
-      "assessment": {
-        "frontier": 3.5,
-        "evidence": 2.5,
-        "feasibility": 3,
-        "topic": "视觉预测与实时控制"
-      }
-    },
-    {
-      "arxiv_id": "2612.06469",
-      "title": "DejaVenu: Metric-Free Dynamic Spatial Memory for Mobile Robots in Changing Environments",
-      "note": "东西挪了，机器人只改记忆里那个地方，省得把整间屋子重新画一遍。作者在 12 个反复走访的真实场景里专门加东西、拿走东西和换位置，来测它记得对不对。",
-      "assessment": {
-        "frontier": 3.5,
         "evidence": 3,
         "feasibility": 2,
-        "topic": "变化环境中的空间记忆"
-      }
+        "topic": "靠答案反馈自学推理"
+      },
+      "review_version": "bitter-lesson-fields-v2"
     },
     {
-      "arxiv_id": "2612.07365",
-      "title": "MT-HOI: An Egocentric Motion-Tactile Benchmark for Hand-Object Interaction",
-      "note": "光看视频，手一挡住物体，就很难看出到底碰没碰上。这个数据集把视频、双手的触觉和动作记录对准同一时刻，还逐帧标出接触，方便查操作是哪一步出了错。",
+      "arxiv_id": "2612.06756",
+      "title": "CoEvo-RSI: A Recursive Self-Improvement Framework for Long-Horizon Model--Harness Co-Evolution",
+      "note": "人先写好一套出错归谁管的规则，模型一变，规则就可能过时。这里让每次修复的实际效果影响下一轮怎么分工，连续 40 轮的对照比只看最后一次成绩更有说服力。它仍需要可靠地判断任务做得好不好。",
+      "field": "语言模型",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 3,
+        "feasibility": 2.5,
+        "topic": "智能体如何分配改进任务"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.06721",
+      "title": "Rethinking Text-First Pretraining for Audio Language Models",
+      "note": "两边训练用量相同，只改变从什么时候开始一起学，就能看出先练纯文本是否有必要。换成混合专家架构后趋势还在，但两项任务依然会互相干扰。",
+      "field": "多模态",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 3,
+        "feasibility": 2.5,
+        "topic": "文本与音频如何共用训练预算"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.07193",
+      "title": "Learning to Compose Visual Capabilities through Reinforcement Learning",
+      "note": "把已有答案拿来给中间步骤打分，模型能学会串联几种看图本领。实验比较了不同组合深度，但题目之间怎么连接还得靠人设计，也没给出扩大训练预算的曲线。",
+      "field": "多模态",
       "assessment": {
         "frontier": 3,
-        "evidence": 2.5,
+        "evidence": 2,
         "feasibility": 2.5,
-        "topic": "接触建模与灵巧操作"
-      }
+        "topic": "组合多种视觉能力"
+      },
+      "review_version": "bitter-lesson-fields-v2"
     },
     {
-      "arxiv_id": "2612.07741",
-      "title": "MorphMPC: Morphology-Aware Dexterity Transfer Across Embodiments via Differentiable Contact Model Predictive Control",
-      "note": "人手示范的动作换一只形状不同的机器手，哪些手指该碰物体的哪里，往往得重新选。作者让机器手根据能不能把活干成来选接触点，真机成功率为 82.5%，固定接触点的对照是 47.5%。",
+      "arxiv_id": "2612.07098",
+      "title": "Isaac 0.5: Percepts Scale Control",
+      "note": "值得追的是机器能否自己从视频里提取有用的经验，从而少请人一遍遍演示。作者测了多档数据量，但节省多少取决于选的误差目标。真机做成任务的比例能不能跟着提高，还得单独看。",
+      "field": "具身智能",
       "assessment": {
         "frontier": 3.5,
-        "evidence": 2.5,
+        "evidence": 3,
         "feasibility": 2,
-        "topic": "接触建模与灵巧操作"
-      }
-    },
-    {
-      "arxiv_id": "2612.07934",
-      "title": "Cléo: From Robot-Use To Robot-Dev Agents",
-      "note": "大模型先搭环境、造数据、训练机器人怎么动，真要干活时，机器人就用练好的办法快速反应。论文展示了精细操作和多臂协作，适合看大模型怎样参与机器人开发。",
-      "assessment": {
-        "frontier": 3.5,
-        "evidence": 1.5,
-        "feasibility": 1.5,
-        "topic": "机器人策略自动开发"
-      }
+        "topic": "无动作标注的视频学习"
+      },
+      "review_version": "bitter-lesson-fields-v2"
     },
     {
       "arxiv_id": "2612.07980",
       "title": "AOPSI: Assisted On-Policy Self-Improvement for World Action Models",
-      "note": "机器人练到一半卡住时，系统先找出哪一步没做成，帮它纠一下，再让它自己接着干。用这些成功重试的经历继续学，在训练预算相同的情况下，整套组合任务的成功率超过原来的两倍。",
+      "note": "机器人练的是它自己容易走偏的场景。训练预算相同，完整组合任务的成功率能翻倍，但失败后怎么帮它一把仍由人提前写好。",
+      "field": "具身智能",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2.5,
+        "feasibility": 2,
+        "topic": "从自己失手的地方练习操作"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.07060",
+      "title": "Reason Slowly, Drive Fast: Distilling Explicit Reasoning into Latent Tokens for End-to-End Driving",
+      "note": "训练时让模型看推理过程，上车后就能少算几步。对照支持这种训练能改善规划，但还不知道换到更多陌生路况或者把训练做大后收益怎样。",
+      "field": "智能驾驶",
       "assessment": {
         "frontier": 3.5,
         "evidence": 2,
+        "feasibility": 2,
+        "topic": "把慢推理学进驾驶模型"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.07032",
+      "title": "NaviDrive: Navigation Reasoning with Intent-Specific Experts for End-to-End Autonomous Driving",
+      "note": "真实记录里转弯和换道少，系统就模拟换一条路后该怎么开。这个思路能增加练习机会，但导航意图和专家分工仍由人设计，两项测试分数也不能说明多加数据能带来多少提升。",
+      "field": "智能驾驶",
+      "assessment": {
+        "frontier": 2.5,
+        "evidence": 1.5,
+        "feasibility": 2,
+        "topic": "自动生成换道和转弯示范"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.06732",
+      "title": "Unified Continuous Diffusion for Multimodal Modeling",
+      "note": "让图和文都靠去噪生成，能减少两种训练目标之间的冲突。长描述里重复更少，但短描述和文字识别仍落后，统一方法的优势有明确边界。",
+      "field": "扩散模型",
+      "assessment": {
+        "frontier": 3.5,
+        "evidence": 2.5,
         "feasibility": 2.5,
-        "topic": "组合操作中的失败恢复"
-      }
+        "topic": "用同一种扩散过程生成文字和图片"
+      },
+      "review_version": "bitter-lesson-fields-v2"
+    },
+    {
+      "arxiv_id": "2612.06600",
+      "title": "Coordination or Conditioning? What Parallel Decoding Loses in Diffusion Language Models",
+      "note": "把并行生成和逐个生成放在一起比较，能看清省下计算的代价。就算每个位置都选把握最大的词，也可能因没看到刚写下的内容而答错。目前的数字来自两个模型上的编程测试。",
+      "field": "扩散模型",
+      "assessment": {
+        "frontier": 3,
+        "evidence": 2.5,
+        "feasibility": 2,
+        "topic": "扩散语言模型并行解码的损失"
+      },
+      "review_version": "bitter-lesson-fields-v2"
     }
   ]
 }

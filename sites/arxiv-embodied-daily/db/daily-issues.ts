@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { fetchCandidates } from "../lib/arxiv";
 import { dailyPublicationSchema, issueSchema, type Issue } from "../lib/issue";
-import { reviewInstructions, reviewVersion } from "../lib/review-policy";
+import { fieldCounts, fieldTargets, reviewInstructions, reviewVersion } from "../lib/review-policy";
 import { getDb } from "./index";
 import { getIssue, getPublishedIssue, replaceIssue, saveIssue } from "./issues";
 import { dailyCandidateBatches } from "./schema";
@@ -19,7 +19,7 @@ function issueRevision(issue: Issue) {
 }
 
 function existingIssueResult(issue: Issue) {
-  return { status: "already_published", date: issue.date, count: issue.papers.length, revision: issueRevision(issue) };
+  return { status: "already_published", date: issue.date, count: issue.papers.length, counts: fieldCounts(issue.papers), revision: issueRevision(issue) };
 }
 
 export async function prepareDailyIssue(date: string, offset: number) {
@@ -39,7 +39,7 @@ export async function prepareDailyIssue(date: string, offset: number) {
   const { source, sources, new_papers, papers } = snapshot.batch;
   const end = offset + candidatePageSize;
   return {
-    status: "ready", date, source, sources, new_papers, candidate_count: papers.length,
+    status: "ready", date, source, sources, new_papers, candidate_count: papers.length, targets: fieldTargets(papers),
     next_offset: end < papers.length ? end : null,
     rules: offset === 0 ? reviewInstructions : undefined,
     papers: papers.slice(offset, end),
@@ -53,14 +53,22 @@ export async function publishDailyIssue({ date, papers, replaces_revision: repla
 
   const snapshot = await readCandidateBatch(date);
   if (!snapshot) throw new Error("请先读取并核对这一天的 arXiv 候选。");
-  if (!existing && snapshot.batch.review_version !== reviewVersion) {
+  if (snapshot.batch.review_version !== reviewVersion) {
     throw new Error("筛选标准已更新，请重新获取当天的候选论文。");
   }
-  const byId = new Map(snapshot.batch.papers.map((paper) => [paper.arxiv_id, paper.title]));
+  const byId = new Map(snapshot.batch.papers.map((paper) => [paper.arxiv_id, paper]));
   const issue = issueSchema.parse({
     date,
-    papers: papers.map((paper) => ({ ...paper, title: byId.get(paper.arxiv_id) })),
+    papers: papers.map(paper => {
+      const original = byId.get(paper.arxiv_id);
+      if (!original) throw new Error("论文 ID 不在当天候选中，请按原始列表核对。");
+      return { ...paper, title: original.title, field: original.field };
+    }),
   });
+  const counts = fieldCounts(issue.papers);
+  for (const [field, target] of Object.entries(fieldTargets(snapshot.batch.papers))) {
+    if (counts[field] !== target) throw new Error(field + "应选 " + target + " 篇，请按候选的 field 核对。");
+  }
   let status: "published" | "already_published" | "revised";
   if (existing && replacesRevision) {
     const currentRevision = issueRevision(existing);
@@ -79,6 +87,6 @@ export async function publishDailyIssue({ date, papers, replaces_revision: repla
     throw new Error("刚保存的修订已有更改，请读取当前日报。");
   }
   return {
-    status, date, revision, count: saved.papers.length, arxiv_ids: saved.papers.map((paper) => paper.arxiv_id),
+    status, date, revision, count: saved.papers.length, counts: fieldCounts(saved.papers), arxiv_ids: saved.papers.map((paper) => paper.arxiv_id),
   };
 }

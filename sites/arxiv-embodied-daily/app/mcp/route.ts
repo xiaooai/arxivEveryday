@@ -2,7 +2,7 @@ import { z } from "zod";
 import { getChatGPTUser, isIssueOwner } from "../chatgpt-auth";
 import { prepareDailyIssue, publishDailyIssue } from "../../db/daily-issues";
 import { dailyPublicationSchema, issueSchema, yesterdayInBeijing } from "../../lib/issue";
-import { abstractMaxLength, candidateLimit, minimums, minimumScore } from "../../lib/review-policy";
+import { candidateLimit, issueLimit } from "../../lib/review-policy";
 
 const protocolVersion = "2026-07-28";
 const capabilities = { tools: {} };
@@ -23,7 +23,7 @@ const tools = [
   },
   {
     name: "publish_daily_issue",
-    description: "把已核对的 arXiv 论文及中文摘要、推荐理由和评分写入日报并读回。只有所有者明确要求修订已发布日报时，才提供要替换的当前版本。",
+    description: "五个领域各选两篇，按候选 ID 写入原摘要完整译文、推荐理由和真实评分，并核对各栏篇数。只有所有者明确要求修订已发布日报时，才提供要替换的当前版本。",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object", additionalProperties: false, required: ["date", "papers"],
@@ -31,19 +31,19 @@ const tools = [
         date: { type: "string", description: "核对过的公告日期 YYYY-MM-DD。" },
         replaces_revision: { type: "string", pattern: "^[0-9a-f]{64}$", description: "用户明确要求修订已发布日报时，填写刚读取的当前 revision。例行发布请省略。" },
         papers: {
-          type: "array", maxItems: 10,
+          type: "array", maxItems: issueLimit,
           items: {
             type: "object", additionalProperties: false, required: ["arxiv_id", "abstract_zh", "note", "assessment"],
             properties: {
               arxiv_id: { type: "string" },
-              abstract_zh: { type: "string", minLength: 15, maxLength: abstractMaxLength },
+              abstract_zh: { type: "string", minLength: 1, description: "按原文完整翻译的中文摘要，不概括、不限字数" },
               note: { type: "string", minLength: 10, maxLength: 420 },
               assessment: {
                 type: "object", additionalProperties: false, required: ["frontier", "evidence", "feasibility", "topic"],
                 properties: {
-                  frontier: { type: "number", minimum: minimums.frontier, maximum: 4, multipleOf: 0.5, description: "通用学习或搜索替代人工设计的程度" },
-                  evidence: { type: "number", minimum: minimums.evidence, maximum: 3, multipleOf: 0.5, description: "计算扩展的实验证据" },
-                  feasibility: { type: "number", minimum: minimums.feasibility, maximum: 3, multipleOf: 0.5, description: "换任务时摆脱额外人工规则的程度" },
+                  frontier: { type: "number", minimum: 0, maximum: 4, multipleOf: 0.5, description: "通用学习或搜索替代人工设计的程度" },
+                  evidence: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5, description: "计算扩展的实验证据" },
+                  feasibility: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5, description: "换任务时摆脱额外人工规则的程度" },
                   topic: { type: "string", minLength: 2, maxLength: 32 },
                 },
               },
@@ -117,14 +117,10 @@ export async function POST(request: Request) {
     return fail("未知日报工具。");
   } catch (error) {
     if (error instanceof z.ZodError) {
-      const overLimit = error.issues
-        .filter(({ code, path }) => code === "too_big" && path.at(-1) === "abstract_zh")
-        .map(({ path }) => Number(path[1]) + 1);
-      if (overLimit.length) return fail(`请把第 ${overLimit.join("、")} 篇的中文摘要改写到 ${abstractMaxLength} 字以内，保留完整句子后重新提交。`);
       if (error.issues.some(({ path }) => path.includes("assessment"))) {
-        return fail(`请检查评分。仅收录总分至少 ${minimumScore} 分，三项分别至少 ${minimums.frontier}、${minimums.evidence}、${minimums.feasibility} 分的论文。移除未达标项，保留原评分。`);
+        return fail("请核对每项分数，三项范围分别为 0–4、0–3、0–3，按 0.5 分递增。低于 8 分可作为补充阅读。");
       }
-      return fail("日报参数未通过校验，请核对日期、候选 ID、中文摘要和评分后再提交。");
+      return fail("日报参数未通过校验，请核对日期、候选 ID、每栏两篇、完整中文译文和评分后再提交。");
     }
     return fail(error instanceof Error ? error.message : "日报暂时无法处理，请重试。");
   }

@@ -2,7 +2,7 @@ import { getPublishedIssue, listIssues } from "../db/issues";
 import { countAdditionalRecommendations, listPersonalRecommendations, type PersonalRecommendation } from "../db/personal-recommendations";
 import firstIssue from "../data/first-issue.json";
 import { hotTopics, isDate, rankPapers, readingPriority, recommendationScore, type Paper } from "../lib/issue";
-import { minimumScore, minimums, reviewVersion } from "../lib/review-policy";
+import { fields, reviewVersion, supplementBelow } from "../lib/review-policy";
 import { getChatGPTUser, isIssueOwner } from "./chatgpt-auth";
 
 export const dynamic = "force-dynamic";
@@ -18,10 +18,10 @@ function formatDate(day: string) {
 
 type ReadingPaper = Omit<Paper, "note"> & { note?: string; personal?: PersonalRecommendation };
 
-function PaperEntry({ paper, rank, canEdit }: { paper: ReadingPaper; rank: number; canEdit: boolean }) {
+function PaperEntry({ paper, rank, canEdit, featured }: { paper: ReadingPaper; rank: number; canEdit: boolean; featured?: boolean }) {
   const { assessment, personal } = paper;
   const score = assessment ? recommendationScore(assessment) : 0;
-  const featured = Boolean(assessment) && rank === 1;
+  const supplement = paper.review_version === reviewVersion && score < supplementBelow;
   return (
     <li className={featured ? "paper paper-featured" : "paper"} id={"paper-" + paper.arxiv_id}>
       <span className="paper-number" aria-hidden="true">{String(rank).padStart(2, "0")}</span>
@@ -30,14 +30,14 @@ function PaperEntry({ paper, rank, canEdit }: { paper: ReadingPaper; rank: numbe
           <div className="paper-meta">
             {featured && <span className="feature-label">本期主推</span>}
             <span className="paper-score"><strong>{score.toFixed(1)}</strong>/10</span>
-            <span className="paper-priority">{readingPriority(score)}</span>
+            <span className={supplement ? "paper-priority supplement" : "paper-priority"}>{readingPriority(score)}</span>
             <span className="paper-topic">{assessment.topic}</span>
           </div>
         )}
         <h3 lang="en">{paper.title}</h3>
         {paper.abstract_zh && (
           <div className="paper-copy">
-            <h4>中文摘要</h4>
+            <h4>{paper.review_version === reviewVersion ? "中文摘要 · 原文翻译" : "中文摘要"}</h4>
             <p>{paper.abstract_zh}</p>
           </div>
         )}
@@ -88,7 +88,10 @@ export default async function Home({
   const selected = typeof date === "string" && isDate(date) ? date : latest;
   const [issue, personal] = await Promise.all([getPublishedIssue(selected), listPersonalRecommendations(selected)]);
   const systemPapers = rankPapers(issue?.papers ?? []);
-  const currentRubric = systemPapers[0]?.review_version === reviewVersion;
+  const grouped = systemPapers.length > 0 && systemPapers.every(p => p.review_version === reviewVersion && p.field);
+  const currentRubric = grouped || systemPapers[0]?.review_version === "bitter-lesson-v1";
+  const top = systemPapers[0];
+  const featured = top?.assessment && recommendationScore(top.assessment) >= supplementBelow ? top.arxiv_id : null;
   const weekend = [0, 6].includes(new Date(selected + "T00:00:00Z").getUTCDay());
   const hotspots = hotTopics(systemPapers);
   const systemIds = new Set(systemPapers.map(({ arxiv_id }) => arxiv_id));
@@ -100,6 +103,20 @@ export default async function Home({
       .map((entry) => ({ arxiv_id: entry.arxiv_id, title: entry.title, personal: entry })),
   ];
   const canEdit = isIssueOwner(user);
+  const additional = papers.slice(systemPapers.length);
+  const sections = fields.map((field, index) => ({
+    field, id: "field-" + (index + 1), papers: papers.filter(p => p.field === field),
+  }));
+  function entries(items: ReadingPaper[]) {
+    return (
+      <ol className="paper-list">
+        {items.map((paper, index) => (
+          <PaperEntry key={paper.arxiv_id} paper={paper} rank={index + 1}
+            featured={featured === paper.arxiv_id} canEdit={canEdit} />
+        ))}
+      </ol>
+    );
+  }
 
   return (
     <>
@@ -120,7 +137,7 @@ export default async function Home({
           <div className="masthead-inner">
             <h1 id="site-title">AI 论文日报</h1>
             <p>
-              从 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 出发，选读各个 AI 方向的论文。
+              从 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 出发，每个领域选读两篇新论文。
               给系统更多计算，它能靠学习或搜索，自己找到更好的解法吗？
             </p>
           </div>
@@ -178,24 +195,43 @@ export default async function Home({
                     {currentRubric ? (
                       <>
                         <p>根据原摘要判断，学习或搜索替人做了多少决定（4 分），增加计算的效果有多少实验证据（3 分），换任务还需多少人工调整（3 分）。</p>
-                        <p>三项至少分别达到 {minimums.frontier}、{minimums.evidence}、{minimums.feasibility} 分，且总分达到 {minimumScore} 分才入选。研究方向和热度不加分。</p>
+                        <p>同分时先看计算扩展的证据。研究方向和热度不加分。</p>
+                        {grouped && <p>每栏独立选两篇，跨领域论文只收录一次。人工推荐另计。</p>}
                       </>
                     ) : (
                       <p>本期按原有标准选读具身智能论文。前沿与创新占 4 分，方法与证据占 3 分，学习与复用价值占 3 分。</p>
                     )}
-                    <p>{currentRubric ? "8.5 分起优先精读，8 分建议阅读。同分时先看计算扩展的证据。" : "8.5 分起优先精读，7.5 分起建议阅读，其余快速浏览。"}</p>
+                    <p>8.5 分起优先精读，8 分建议阅读，低于 {supplementBelow} 分为补充阅读。</p>
                   </details>
                 ) : systemPapers.length > 0 && <p>推荐说明依据论文摘要</p>}
               </div>
-              {papers.length > 0 ? (
-                <ol className="paper-list">
-                  {papers.map((paper, index) => <PaperEntry key={paper.arxiv_id} paper={paper} rank={index + 1} canEdit={canEdit} />)}
-                </ol>
-              ) : (
+              {grouped ? (
+                <>
+                  <nav className="field-links" aria-label="按领域跳转">
+                    {sections.map(({ field, id, papers }) => (
+                      <a key={id} href={"#" + id}>{field} <span>{papers.length}</span></a>
+                    ))}
+                    {additional.length > 0 && <a href="#personal">人工推荐 <span>{additional.length}</span></a>}
+                  </nav>
+                  {featured && <a className="lead-link" href={"#paper-" + featured}>
+                    <strong>本期主推</strong>{top.assessment?.topic}<span aria-hidden="true"> ↘</span>
+                  </a>}
+                  {sections.map(({ field, id, papers }) => (
+                    <section className="field-group" id={id} key={id} aria-labelledby={id + "-title"}>
+                      <h2 id={id + "-title"}>{field}<span>{papers.length} 篇</span></h2>
+                      {papers.length ? entries(papers) : <p className="empty-state">当日没有该领域的新候选。</p>}
+                    </section>
+                  ))}
+                  {additional.length > 0 && <section className="field-group" id="personal">
+                    <h2>人工推荐<span>{additional.length} 篇</span></h2>
+                    {entries(additional)}
+                  </section>}
+                </>
+              ) : papers.length > 0 ? entries(papers) : (
                 <div className="empty-state">
                   <p>{!issue ? "这个日期的日报尚未收录。" : weekend
                     ? "北京时间这天是周末，arXiv 没有常规新论文公告。"
-                    : "本期没有达到推荐标准的论文。"}</p>
+                    : "本期没有五个领域的候选论文。"}</p>
                   {selected !== latest && <a href="/">阅读最新一期</a>}
                 </div>
               )}
