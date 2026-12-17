@@ -10,11 +10,12 @@ export const collections = policy.collections;
 export const supplementBelow = policy.supplement_below;
 
 // Published five-column editions keep their original navigation and rubric.
-export const previousVersion = "bitter-lesson-fields-v2";
+export const fiveFieldVersion = "bitter-lesson-fields-v2";
+export const adoptionVersion = "adoption-12m-v3";
 const previousFields = ["语言模型", "多模态", "具身智能", "智能驾驶", "扩散模型"];
 
 export function issueFields(papers: { review_version?: string }[]) {
-  return papers[0]?.review_version === previousVersion ? previousFields : fields;
+  return papers[0]?.review_version === fiveFieldVersion ? previousFields : fields;
 }
 
 const patterns = Object.fromEntries(

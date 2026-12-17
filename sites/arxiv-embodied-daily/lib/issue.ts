@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { arxivIdPattern } from "./arxiv-id";
-import { fieldCounts, fields, issueLimit, perField, previousVersion, reviewVersion, supplementBelow } from "./review-policy";
+import { adoptionVersion, fieldCounts, fields, fiveFieldVersion, issueLimit, perField, reviewVersion, supplementBelow } from "./review-policy";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,9 +16,8 @@ export function yesterdayInBeijing(): string {
 }
 
 const assessmentSchema = z.object({
-  frontier: z.number().min(0).max(4).multipleOf(0.5),
-  evidence: z.number().min(0).max(3).multipleOf(0.5),
-  feasibility: z.number().min(0).max(3).multipleOf(0.5),
+  frontier: z.number().min(0).max(5).multipleOf(0.5),
+  bitter_lesson: z.number().min(0).max(5).multipleOf(0.5),
   topic: z.string().trim().min(2).max(32),
 }).strict();
 
@@ -56,11 +55,16 @@ export const dailyPublicationSchema = z.object({
 
 // The archive can contain recommendations saved before fields and translations existed.
 type ReviewedPaper = z.infer<typeof paperSchema>;
-export type Paper = Pick<ReviewedPaper, "arxiv_id" | "title" | "note"> & Partial<ReviewedPaper>;
+type LegacyAssessment = { frontier: number; evidence: number; feasibility: number; topic: string };
+type Assessment = ReviewedPaper["assessment"] | LegacyAssessment;
+export type Paper = Pick<ReviewedPaper, "arxiv_id" | "title" | "note">
+  & Partial<Omit<ReviewedPaper, "assessment">> & { assessment?: Assessment };
 export type Issue = { date: string; papers: Paper[] };
 
-export function recommendationScore({ frontier, evidence, feasibility }: z.infer<typeof assessmentSchema>) {
-  return frontier + evidence + feasibility;
+export function recommendationScore(score: Assessment) {
+  return "bitter_lesson" in score
+    ? score.frontier + score.bitter_lesson
+    : score.frontier + score.evidence + score.feasibility;
 }
 
 export function readingPriority(score: number) {
@@ -71,13 +75,18 @@ export function readingPriority(score: number) {
 
 export function rankPapers(papers: Paper[]) {
   const evidenceFirst = papers.every(({ review_version }) =>
-    review_version === reviewVersion || review_version === previousVersion || review_version === "bitter-lesson-v1");
+    review_version === adoptionVersion || review_version === fiveFieldVersion || review_version === "bitter-lesson-v1");
   return [...papers].sort(({ assessment: first }, { assessment: second }) => {
     if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
+    const byTotal = recommendationScore(second) - recommendationScore(first);
+    if (byTotal) return byTotal;
+    if ("bitter_lesson" in first && "bitter_lesson" in second) {
+      return Math.min(second.frontier, second.bitter_lesson) - Math.min(first.frontier, first.bitter_lesson);
+    }
+    if ("bitter_lesson" in first || "bitter_lesson" in second) return 0;
     const byFrontier = second.frontier - first.frontier;
     const byEvidence = second.evidence - first.evidence;
-    return recommendationScore(second) - recommendationScore(first)
-      || (evidenceFirst ? byEvidence || byFrontier : byFrontier || byEvidence);
+    return evidenceFirst ? byEvidence || byFrontier : byFrontier || byEvidence;
   });
 }
 

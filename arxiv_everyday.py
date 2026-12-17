@@ -21,7 +21,7 @@ from arxiv_source import Paper, compact, fetch_papers
 
 PROJECT = Path(__file__).resolve().parent
 BEIJING = ZoneInfo("Asia/Shanghai")
-ASSESSMENT_LIMITS = {"frontier": 4, "evidence": 3, "feasibility": 3}
+ASSESSMENT_LIMITS = {"frontier": 5, "bitter_lesson": 5}
 POLICY = json.loads((PROJECT / "sites/arxiv-embodied-daily/data/review-policy.json").read_text(encoding="utf-8"))
 FIELDS = POLICY["fields"]
 PER_FIELD = POLICY["per_field"]
@@ -74,13 +74,12 @@ class Candidate(Paper):
 @dataclass(frozen=True)
 class Assessment:
     frontier: float
-    evidence: float
-    feasibility: float
+    bitter_lesson: float
     topic: str
 
     @property
     def score(self):
-        return self.frontier + self.evidence + self.feasibility
+        return self.frontier + self.bitter_lesson
 
 
 @dataclass(frozen=True)
@@ -172,8 +171,8 @@ def review(papers, codex_bin):
 
 def validate_assessment(arxiv_id, raw):
     fields = {*ASSESSMENT_LIMITS, "topic"}
-    if not isinstance(raw, dict) or set(raw) - {"experiment"} != fields:
-        raise ValueError(f"{arxiv_id} 的评分应包含三项分数和研究方向")
+    if not isinstance(raw, dict) or set(raw) != fields:
+        raise ValueError(f"{arxiv_id} 的评分应包含技术前瞻性、The Bitter Lesson 契合度和研究方向")
     for field, maximum in ASSESSMENT_LIMITS.items():
         score = raw[field]
         if type(score) not in (int, float) or not 0 <= score <= maximum or score * 2 % 1:
@@ -183,17 +182,14 @@ def validate_assessment(arxiv_id, raw):
     if not isinstance(topic, str) or not 2 <= len(compact(topic)) <= 32:
         raise ValueError(f"{arxiv_id} 的研究方向应为 2–32 字")
 
-    return Assessment(
-        frontier=raw["frontier"], evidence=raw["evidence"], feasibility=raw["feasibility"],
-        topic=compact(topic),
-    )
+    return Assessment(raw["frontier"], raw["bitter_lesson"], compact(topic))
 
 
 def ranking(recommendation):
     assessment = recommendation.assessment
     if assessment is None:
-        return (-1, 0, 0)
-    return (assessment.score, assessment.evidence, assessment.frontier)
+        return (-1, 0)
+    return (assessment.score, min(assessment.frontier, assessment.bitter_lesson))
 
 
 def reading_priority(score):
@@ -268,8 +264,9 @@ def render(batch, picks):
             topics.setdefault(pick.assessment.topic, []).append(pick.paper)
     if topics:
         lines.extend([
-            "预测哪些技术有望在未来一年被广泛采用。具身智能与其他 AI 各选 5 篇，候选不足时按实际数量推荐。",
-            "新能力与需求广度占 4 分，效果能否推广占 3 分，一年内的接入成本占 3 分。分数代表基于摘要的判断。",
+            "具身智能与其他 AI 各选 5 篇，候选不足时按实际数量推荐。",
+            "技术前瞻性与《The Bitter Lesson》契合度各占 5 分。前者看未来一年能否广泛采用，"
+            "后者看通用学习或搜索能否利用更多计算，逐步替代手工设计。同分优先两项更均衡的工作。",
             "",
         ])
         groups = [(topic, papers) for topic, papers in topics.items() if len(papers) >= 2]
@@ -294,6 +291,8 @@ def render(batch, picks):
             featured = "本期主推 · " if pick is best and score >= POLICY["supplement_below"] else ""
             lines.extend([
                 f"**{featured}{score:.1f}/10 · {reading_priority(score)}** · {markdown_text(assessment.topic)}",
+                "",
+                f"技术前瞻性 {assessment.frontier:.1f}/5 · The Bitter Lesson {assessment.bitter_lesson:.1f}/5",
                 "",
             ])
         if pick.abstract_zh:

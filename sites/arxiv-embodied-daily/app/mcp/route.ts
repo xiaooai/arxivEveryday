@@ -24,7 +24,7 @@ const tools = [
   },
   {
     name: "publish_daily_issue",
-    description: "按未来一年广泛采用的前景，具身智能和其他 AI 各选五篇。按候选 ID 写入完整译文、推荐理由和真实评分，核对各栏篇数。仅在所有者明确要求修订已刊日报时提供当前版本。",
+    description: "按技术前瞻性和 The Bitter Lesson 契合度分别评分，具身智能和其他 AI 各选五篇。按候选 ID 写入完整译文、推荐理由和真实评分，核对各栏篇数。仅在所有者明确要求修订已刊日报时提供当前版本。",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: {
       type: "object", additionalProperties: false, required: ["date", "papers"],
@@ -40,11 +40,10 @@ const tools = [
               abstract_zh: { type: "string", minLength: 1, description: "按原文完整翻译的中文摘要，不概括、不限字数" },
               note: { type: "string", minLength: 10, maxLength: 420 },
               assessment: {
-                type: "object", additionalProperties: false, required: ["frontier", "evidence", "feasibility", "topic"],
+                type: "object", additionalProperties: false, required: ["frontier", "bitter_lesson", "topic"],
                 properties: {
-                  frontier: { type: "number", minimum: 0, maximum: 4, multipleOf: 0.5, description: "新能力与需求广度" },
-                  evidence: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5, description: "效果能否推广的实验证据" },
-                  feasibility: { type: "number", minimum: 0, maximum: 3, multipleOf: 0.5, description: "一年内接入现有流程的可行性，成本越低分数越高" },
+                  frontier: { type: "number", minimum: 0, maximum: 5, multipleOf: 0.5, description: "技术前瞻性，未来一年被广泛采用的潜力" },
+                  bitter_lesson: { type: "number", minimum: 0, maximum: 5, multipleOf: 0.5, description: "The Bitter Lesson 契合度，通用学习或搜索能否随计算增加而改进，减少手工设计" },
                   topic: { type: "string", minLength: 2, maxLength: 32 },
                 },
               },
@@ -120,7 +119,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       if (error.issues.some(({ path }) => path.includes("assessment"))) {
-        return fail("请核对每项分数，三项范围分别为 0–4、0–3、0–3，按 0.5 分递增。低于 8 分可作为补充阅读。");
+        return fail("请核对技术前瞻性和 The Bitter Lesson 契合度，两项各 0–5 分，按 0.5 分递增。合计低于 8 分可作为补充阅读。");
       }
       return fail("请核对日期、候选 ID、每栏目标篇数、完整中文译文和评分后再提交。");
     }

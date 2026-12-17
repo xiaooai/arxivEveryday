@@ -2,7 +2,7 @@ import { getPublishedIssue, listIssues } from "../db/issues";
 import { countAdditionalRecommendations, listPersonalRecommendations, type PersonalRecommendation } from "../db/personal-recommendations";
 import firstIssue from "../data/first-issue.json";
 import { hotTopics, isDate, rankPapers, readingPriority, recommendationScore, type Paper } from "../lib/issue";
-import { issueFields, perField, previousVersion, reviewVersion, supplementBelow } from "../lib/review-policy";
+import { adoptionVersion, fiveFieldVersion, issueFields, perField, reviewVersion, supplementBelow } from "../lib/review-policy";
 import { getChatGPTUser, isIssueOwner } from "./chatgpt-auth";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,8 @@ type ReadingPaper = Omit<Paper, "note"> & { note?: string; personal?: PersonalRe
 function PaperEntry({ paper, rank, canEdit, featured }: { paper: ReadingPaper; rank: number; canEdit: boolean; featured?: boolean }) {
   const { assessment, personal } = paper;
   const score = assessment ? recommendationScore(assessment) : 0;
-  const translated = paper.review_version === reviewVersion || paper.review_version === previousVersion;
+  const translated = paper.review_version === reviewVersion || paper.review_version === fiveFieldVersion
+    || paper.review_version === adoptionVersion;
   const supplement = translated && score < supplementBelow;
   return (
     <li className={featured ? "paper paper-featured" : "paper"} id={"paper-" + paper.arxiv_id}>
@@ -32,6 +33,12 @@ function PaperEntry({ paper, rank, canEdit, featured }: { paper: ReadingPaper; r
             {featured && <span className="feature-label">本期主推</span>}
             <span className="paper-score"><strong>{score.toFixed(1)}</strong>/10</span>
             <span className={supplement ? "paper-priority supplement" : "paper-priority"}>{readingPriority(score)}</span>
+            {"bitter_lesson" in assessment && (
+              <>
+                <span className="paper-score">技术前瞻性 {assessment.frontier.toFixed(1)}/5</span>
+                <span className="paper-score">The Bitter Lesson {assessment.bitter_lesson.toFixed(1)}/5</span>
+              </>
+            )}
             <span className="paper-topic">{assessment.topic}</span>
           </div>
         )}
@@ -91,9 +98,9 @@ export default async function Home({
   const systemPapers = rankPapers(issue?.papers ?? []);
   const version = systemPapers[0]?.review_version;
   const currentRubric = version === reviewVersion;
-  const previousRubric = version === previousVersion || version === "bitter-lesson-v1";
+  const previousRubric = version === fiveFieldVersion || version === "bitter-lesson-v1";
   const fields = issueFields(systemPapers);
-  const grouped = (currentRubric || version === previousVersion)
+  const grouped = (currentRubric || version === fiveFieldVersion || version === adoptionVersion)
     && systemPapers.every(p => p.field && fields.includes(p.field));
   const top = systemPapers[0];
   const featured = top?.assessment && recommendationScore(top.assessment) >= supplementBelow ? top.arxiv_id : null;
@@ -144,8 +151,10 @@ export default async function Home({
             <p>
               {previousRubric ? (
                 <>本期按 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 选读，关注学习和搜索能否替代人工设计。</>
-              ) : currentRubric || !systemPapers.length ? (
+              ) : version === adoptionVersion ? (
                 <>哪些新技术有望在未来一年被广泛采用？每天从 arXiv 新论文中选读具身智能 {perField} 篇、其他 AI {perField} 篇。</>
+              ) : currentRubric || !systemPapers.length ? (
+                <>从技术前瞻性和 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 两个角度，选读具身智能 {perField} 篇、其他 AI {perField} 篇。</>
               ) : "选读 arXiv 具身智能新论文，提供中文摘要和推荐理由。"}
             </p>
           </div>
@@ -201,6 +210,12 @@ export default async function Home({
                   <details className="rating-guide">
                     <summary>{currentRubric ? "评分标准" : "本期沿用旧版评分"}</summary>
                     {currentRubric ? (
+                      <>
+                        <p>技术前瞻性（5 分）看未来一年，哪些团队会用上它，解决什么难题，还要付出多少成本。</p>
+                        <p>The Bitter Lesson（5 分）看系统能否靠通用学习或搜索自己找到解法，增加计算后还能否继续改进，减少人手编写的规则。</p>
+                        <p>两项均根据原摘要打分，相加为总分。同分优先两项更均衡的工作。每栏各选 {perField} 篇，候选不足时按实际数量展示。人工推荐另计。</p>
+                      </>
+                    ) : version === adoptionVersion ? (
                       <>
                         <p>新方法能解决多少团队的实际问题（4 分）？换模型、任务或设备后，效果还有多少证据支持（3 分）？一年内接入现有流程有多容易（3 分）？</p>
                         <p>评分是根据原摘要对采用前景的判断。同分先看实验证据，再看新能力与需求广度。</p>

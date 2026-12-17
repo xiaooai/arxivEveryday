@@ -35,7 +35,9 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(relevance("cs.CL", text), relevance("cs.RO", text * 10))
         self.assertEqual(relevance("stat.ML", text), relevance("cs.CV", text))
         self.assertEqual(digest.relevance(Paper("2612.00002", "Robot arms", "Robot arms", ["cs.RO"])), 0)
-        self.assertGreater(relevance("cs.CL", text), relevance("cs.CL", "Self-play across compute budgets"))
+        general = "Self-play across compute budgets. "
+        self.assertGreater(relevance("cs.CL", text + general), relevance("cs.CL", text))
+        self.assertGreater(relevance("cs.CL", text + general), relevance("cs.CL", general))
 
     def test_adoption_scope(self):
         examples = [
@@ -53,23 +55,36 @@ class SelectionTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(digest.field_for(Paper("2612.00001", title, abstract, subjects)), expected)
         self.assertIn("未来一年", digest.REVIEW_PROMPT)
-        self.assertNotIn("Bitter Lesson", digest.REVIEW_PROMPT)
+        self.assertIn("The Bitter Lesson", digest.REVIEW_PROMPT)
 
     def test_scores_keep_their_real_values(self):
-        def assess(a, b, c):
+        def assess(a, b):
             return digest.validate_assessment("2612.00001", {
-                "frontier": a, "evidence": b, "feasibility": c, "topic": "搜索预算",
+                "frontier": a, "bitter_lesson": b, "topic": "搜索预算",
             })
 
-        self.assertEqual(assess(3.5, 2.5, 2).score, 8)
-        self.assertEqual(assess(3, 2, 2.5).score, 7.5)
+        self.assertEqual(assess(5, 5).score, 10)
+        self.assertEqual(assess(4.5, 3.5).score, 8)
+        self.assertEqual(assess(3, 4.5).score, 7.5)
         self.assertEqual(digest.reading_priority(7.5), "补充阅读")
         self.assertEqual(digest.reading_priority(8), "建议阅读")
         self.assertEqual(digest.reading_priority(8.5), "优先精读")
-        for scores in [(-1, 2, 2), (4.5, 3, 3), (3, 3.5, 2), (3, 2, 4), (4, 2.1, 3)]:
+        for scores in [(-1, 2), (5.5, 3), (3, 5.5), (3, -0.5), (4, 2.1), (True, 3)]:
             with self.subTest(scores=scores), self.assertRaises(ValueError):
                 assess(*scores)
+        with self.assertRaises(ValueError):
+            digest.validate_assessment("2612.00001", {
+                "frontier": 3, "evidence": 2, "feasibility": 3, "topic": "旧版评分",
+            })
         self.assertEqual(digest.validate_selection({"recommendations": []}, []), [])
+
+    def test_balanced_scores_break_ties_only(self):
+        def key(a, b):
+            return digest.ranking(SimpleNamespace(assessment=digest.Assessment(a, b, "通用学习")))
+
+        self.assertGreater(key(4, 4), key(3, 5))
+        self.assertEqual(key(3, 5), key(5, 3))
+        self.assertGreater(key(5, 3.5), key(4, 4))
 
     def test_separate_pools_and_no_duplicates(self):
         titles = ["Language models", "Vision-language models", "Robot manipulation",
@@ -87,11 +102,11 @@ class SelectionTests(unittest.TestCase):
     def test_per_field_quota_and_complete_translation(self):
         papers = [digest.Candidate(f"2612.{i:05}", "Paper", "Abstract", [], field)
                   for i, field in enumerate(["具身智能"] * 6 + ["其他 AI"] * 6)]
-        def entry(i, evidence):
+        def entry(i, lesson):
             return {
                 "arxiv_id": papers[i].arxiv_id, "abstract_zh": "完整翻译所有实验结果。" * 50,
                 "note": "同等训练预算下的实验显示出提升。",
-                "assessment": {"frontier": 3, "evidence": evidence, "feasibility": 2, "topic": "自我验证"},
+                "assessment": {"frontier": 5, "bitter_lesson": lesson, "topic": "自我验证"},
             }
         selected = [entry(i, 2) for i in range(5)] + [entry(i, 3) for i in range(6, 11)]
         picks = digest.validate_selection({"recommendations": selected}, papers)
@@ -99,6 +114,7 @@ class SelectionTests(unittest.TestCase):
         report = digest.render({"date": "2026-12-15", "source": "url", "sources": []}, picks)
         self.assertIn(selected[0]["abstract_zh"], report)
         self.assertIn("未来一年", report)
+        self.assertIn("技术前瞻性 5.0/5 · The Bitter Lesson 3.0/5", report)
         self.assertEqual(report.count("本期主推 · 8.0/10"), 1)
         self.assertEqual(report.count("/10 · 补充阅读"), 5)
         for invalid in [selected[:-1], selected[:-1] + [entry(5, 2)], selected[:-1] + [selected[1]], []]:
@@ -144,7 +160,7 @@ class SelectionTests(unittest.TestCase):
                 patch.object(digest, "fetch_papers", return_value=(["https://arxiv.org/list/cs/new"], [])) as fetch:
             cache = Path(tmp, ".cache")
             cache.mkdir()
-            (cache / "2026-12-16-bitter-lesson-fields-v2.json").write_text(json.dumps({"papers": []}))
+            (cache / "2026-12-16-adoption-12m-v3.json").write_text(json.dumps({"papers": []}))
             self.assertEqual(digest.collect(date(2026, 12, 16))["review_version"], digest.POLICY["version"])
             digest.collect(date(2026, 12, 16))
             self.assertIsNone(digest.collect(date(2026, 12, 13))["source"])
