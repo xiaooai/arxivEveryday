@@ -26,7 +26,7 @@ POLICY = json.loads((PROJECT / "sites/arxiv-embodied-daily/data/review-policy.js
 FIELDS = POLICY["fields"]
 PER_FIELD = POLICY["per_field"]
 RECOMMENDATION_LIMIT = len(FIELDS) * PER_FIELD
-FIELD_PATTERNS = [(name, re.compile(pattern, re.I)) for name, pattern in POLICY["field_patterns"].items()]
+PATTERNS = {key: re.compile(pattern, re.I) for key, pattern in POLICY["patterns"].items()}
 SIGNALS = {key: re.compile(pattern, re.IGNORECASE) for key, pattern in POLICY["signals"].items()}
 
 REVIEW_PROMPT = (
@@ -94,17 +94,23 @@ class Recommendation:
 def relevance(paper):
     # Signals prioritize what gets read. Only the reviewer assigns a score.
     text = f"{paper.title} {paper.abstract}"
-    if not SIGNALS["learning"].search(text):
-        return 0
     return sum(weight for key, weight in POLICY["signal_weights"].items() if SIGNALS[key].search(text))
 
 
 def field_for(paper):
-    # Prefer the research problem over a model mentioned as background.
-    for text in (paper.title, paper.abstract[:360], paper.abstract):
-        for field, pattern in FIELD_PATTERNS:
-            if pattern.search(text):
-                return field
+    text = f"{paper.title} {paper.abstract}"
+    if PATTERNS["excluded"].search(text):
+        return None
+    # Count driving once, even when it uses a vision-language-action model.
+    focus = f"{paper.title} {paper.abstract[:360]}"
+    if PATTERNS["driving"].search(focus):
+        return FIELDS[1]
+    if PATTERNS["embodied"].search(focus) or (
+        "cs.RO" in paper.subjects and PATTERNS["robot_task"].search(text)
+    ):
+        return FIELDS[0]
+    if any(s in POLICY["ai_subjects"] for s in paper.subjects) or PATTERNS["ai"].search(text):
+        return FIELDS[1]
     return None
 
 
@@ -254,14 +260,18 @@ def render(batch, picks):
         ])
 
     if not picks and batch["source"]:
-        lines.append("本期没有五个领域的候选论文。")
+        lines.append("本期没有符合条件的 AI 候选论文。")
 
     topics = {}
     for pick in picks:
         if pick.assessment is not None:
             topics.setdefault(pick.assessment.topic, []).append(pick.paper)
     if topics:
-        lines.extend(["只按《The Bitter Lesson》评估。通用学习或搜索占 4 分，计算扩展的证据占 3 分，跨任务复用占 3 分。", ""])
+        lines.extend([
+            "预测哪些技术有望在未来一年被广泛采用。具身智能与其他 AI 各选 5 篇，候选不足时按实际数量推荐。",
+            "新能力与需求广度占 4 分，效果能否推广占 3 分，一年内的接入成本占 3 分。分数代表基于摘要的判断。",
+            "",
+        ])
         groups = [(topic, papers) for topic, papers in topics.items() if len(papers) >= 2]
         hotspots = sorted(groups, key=lambda item: len(item[1]), reverse=True)[:3]
         if hotspots:

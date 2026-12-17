@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import type { z } from "zod";
 import { fetchCandidates } from "../lib/arxiv";
 import { dailyPublicationSchema, issueSchema, type Issue } from "../lib/issue";
-import { fieldCounts, fieldTargets, reviewInstructions, reviewVersion } from "../lib/review-policy";
+import { fieldCounts, fieldTargets, issueFields, reviewInstructions, reviewVersion } from "../lib/review-policy";
 import { getDb } from "./index";
 import { getIssue, getPublishedIssue, replaceIssue, saveIssue } from "./issues";
 import { dailyCandidateBatches } from "./schema";
@@ -19,24 +19,32 @@ function issueRevision(issue: Issue) {
 }
 
 function existingIssueResult(issue: Issue) {
-  return { status: "already_published", date: issue.date, count: issue.papers.length, counts: fieldCounts(issue.papers), revision: issueRevision(issue) };
+  const counts = fieldCounts(issue.papers, issueFields(issue.papers));
+  return { status: "already_published", date: issue.date, count: issue.papers.length, counts, revision: issueRevision(issue) };
 }
 
-export async function prepareDailyIssue(date: string, offset: number) {
-  const existing = await getPublishedIssue(date);
-  if (existing) return existingIssueResult(existing);
+async function currentBatch(date: string) {
+  const snapshot = await readCandidateBatch(date);
+  if (snapshot?.batch.review_version === reviewVersion) return snapshot.batch;
+  // A policy change can alter the pool itself. Never re-rank only the old shortlist.
+  const batch = await fetchCandidates(date);
+  await getDb().insert(dailyCandidateBatches).values({ date, batch }).onConflictDoUpdate({
+    target: dailyCandidateBatches.date, set: { batch },
+  }).run();
+  return batch;
+}
 
-  let snapshot = await readCandidateBatch(date);
-  if (snapshot?.batch.review_version !== reviewVersion) {
-    const batch = await fetchCandidates(date);
-    await getDb().insert(dailyCandidateBatches).values({ date, batch }).onConflictDoUpdate({
-      target: dailyCandidateBatches.date, set: { batch },
-    }).run();
-    snapshot = await readCandidateBatch(date);
-    if (!snapshot) throw new Error("未能保存 arXiv 候选快照，请重试。");
+function checkRevision(existing: Issue | null, revision: string) {
+  if (!existing || issueRevision(existing) !== revision) {
+    throw new Error("日报版本已变化，请重新读取当前版本后提交修订。");
   }
+}
 
-  const { source, sources, new_papers, papers } = snapshot.batch;
+export async function prepareDailyIssue(date: string, offset: number, replacesRevision?: string) {
+  const existing = await getPublishedIssue(date);
+  if (existing && !replacesRevision) return existingIssueResult(existing);
+  if (replacesRevision) checkRevision(existing, replacesRevision);
+  const { source, sources, new_papers, papers } = await currentBatch(date);
   const end = offset + candidatePageSize;
   return {
     status: "ready", date, source, sources, new_papers, candidate_count: papers.length, targets: fieldTargets(papers),
@@ -49,14 +57,13 @@ export async function prepareDailyIssue(date: string, offset: number) {
 export async function publishDailyIssue({ date, papers, replaces_revision: replacesRevision }: z.infer<typeof dailyPublicationSchema>) {
   const existing = await getPublishedIssue(date);
   if (existing && !replacesRevision) return existingIssueResult(existing);
-  if (!existing && replacesRevision) throw new Error("找不到要修订的已发布日报。");
-
-  const snapshot = await readCandidateBatch(date);
-  if (!snapshot) throw new Error("请先读取并核对这一天的 arXiv 候选。");
-  if (snapshot.batch.review_version !== reviewVersion) {
+  if (replacesRevision) checkRevision(existing, replacesRevision);
+  const batch = replacesRevision ? await currentBatch(date) : (await readCandidateBatch(date))?.batch;
+  if (!batch) throw new Error("请先读取并核对这一天的 arXiv 候选。");
+  if (batch.review_version !== reviewVersion) {
     throw new Error("筛选标准已更新，请重新获取当天的候选论文。");
   }
-  const byId = new Map(snapshot.batch.papers.map((paper) => [paper.arxiv_id, paper]));
+  const byId = new Map(batch.papers.map((paper) => [paper.arxiv_id, paper]));
   const issue = issueSchema.parse({
     date,
     papers: papers.map(paper => {
@@ -66,14 +73,13 @@ export async function publishDailyIssue({ date, papers, replaces_revision: repla
     }),
   });
   const counts = fieldCounts(issue.papers);
-  for (const [field, target] of Object.entries(fieldTargets(snapshot.batch.papers))) {
+  for (const [field, target] of Object.entries(fieldTargets(batch.papers))) {
     if (counts[field] !== target) throw new Error(field + "应选 " + target + " 篇，请按候选的 field 核对。");
   }
   let status: "published" | "already_published" | "revised";
   if (existing && replacesRevision) {
-    const currentRevision = issueRevision(existing);
-    if (currentRevision === issueRevision(issue)) return existingIssueResult(existing);
-    if (currentRevision !== replacesRevision || !await replaceIssue(issue, existing.papers)) {
+    if (replacesRevision === issueRevision(issue)) return existingIssueResult(existing);
+    if (!await replaceIssue(issue, existing.papers)) {
       throw new Error("日报版本已变化，请重新读取当前版本后提交修订。");
     }
     status = "revised";

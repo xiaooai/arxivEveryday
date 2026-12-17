@@ -35,6 +35,7 @@ class NewListing(HTMLParser):
         self.paper = {}
         self.reading = None
         self.parts = []
+        self.links = []
         self.feed(html)
         self.close()
 
@@ -55,7 +56,10 @@ class NewListing(HTMLParser):
             elif tag == "div" and "list-subjects" in classes:
                 self.capture(tag, "subjects")
             elif tag == "p" and "mathjax" in classes:
+                self.links = []
                 self.capture(tag, "abstract")
+            elif tag == "a" and self.reading == ("p", "abstract") and "link-external" in classes:
+                self.links.append(attrs.get("href"))
 
     def capture(self, tag, field):
         self.reading = (tag, field)
@@ -72,6 +76,9 @@ class NewListing(HTMLParser):
             self.reading = None
             if field == "heading":
                 self.handle_heading(content)
+            elif field == "abstract":
+                links = iter(self.links)
+                self.paper[field] = re.sub(r"this https? URL", lambda m: next(links, None) or m[0], content)
             else:
                 self.paper[field] = content
         if tag == "dd" and self.in_new:

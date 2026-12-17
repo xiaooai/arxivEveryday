@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import arxiv_everyday as digest
-from arxiv_source import Paper, fetch_papers
+from arxiv_source import NewListing, Paper, fetch_papers
 
 
 def listing(ids, total, day="16 December 2026"):
@@ -30,11 +30,30 @@ class SelectionTests(unittest.TestCase):
         def relevance(subject, text):
             return digest.relevance(Paper("2612.00001", "Learning to search", text, [subject]))
 
-        text = "We compare self-play across compute budgets. "
+        text = "Our training-free method reduces latency across three models. "
         self.assertGreater(relevance("cs.CL", text), 0)
         self.assertEqual(relevance("cs.CL", text), relevance("cs.RO", text * 10))
         self.assertEqual(relevance("stat.ML", text), relevance("cs.CV", text))
         self.assertEqual(digest.relevance(Paper("2612.00002", "Robot arms", "Robot arms", ["cs.RO"])), 0)
+        self.assertGreater(relevance("cs.CL", text), relevance("cs.CL", "Self-play across compute budgets"))
+
+    def test_adoption_scope(self):
+        examples = [
+            ("A VLA for a humanoid", "", [], "具身智能"),
+            ("Two hands", "We learn bimanual manipulation.", ["cs.CV"], "具身智能"),
+            ("Vision-language-action models for autonomous driving", "", ["cs.RO"], "其他 AI"),
+            ("An optimizer", "Experiments on language models", ["cs.DC"], "其他 AI"),
+            ("Graph generation", "", ["stat.ML"], "其他 AI"),
+            ("A better index", "", ["cs.IR"], "其他 AI"),
+            ("Robotic control", "Our tests use quadrupedal robots.", ["cs.RO"], None),
+            ("Robot dogs with a language model", "", ["cs.LG"], None),
+            ("Prime numbers", "We give a proof.", ["cs.DM"], None),
+        ]
+        for title, abstract, subjects, expected in examples:
+            with self.subTest(title=title):
+                self.assertEqual(digest.field_for(Paper("2612.00001", title, abstract, subjects)), expected)
+        self.assertIn("未来一年", digest.REVIEW_PROMPT)
+        self.assertNotIn("Bitter Lesson", digest.REVIEW_PROMPT)
 
     def test_scores_keep_their_real_values(self):
         def assess(a, b, c):
@@ -60,29 +79,44 @@ class SelectionTests(unittest.TestCase):
         crowded = [Paper(f"2612.{i:05}", "LLMs", "Self-play across compute budgets", [])
                    for i in range(10, 100)]
         pool = digest.shortlist(crowded + papers + papers)
-        self.assertEqual(len(pool), digest.POLICY["candidates_per_field"] + 4)
-        self.assertEqual([p["field"] for p in pool[-4:]], digest.FIELDS[1:])
+        self.assertEqual(len(pool), digest.POLICY["candidates_per_field"] + 1)
+        self.assertEqual(pool[0]["field"], "具身智能")
+        self.assertTrue(all(p["field"] == "其他 AI" for p in pool[1:]))
         self.assertEqual(len({p["arxiv_id"] for p in pool}), len(pool))
 
     def test_per_field_quota_and_complete_translation(self):
         papers = [digest.Candidate(f"2612.{i:05}", "Paper", "Abstract", [], field)
-                  for i, field in enumerate(["语言模型"] * 3 + ["多模态"])]
+                  for i, field in enumerate(["具身智能"] * 6 + ["其他 AI"] * 6)]
         def entry(i, evidence):
             return {
                 "arxiv_id": papers[i].arxiv_id, "abstract_zh": "完整翻译所有实验结果。" * 50,
                 "note": "同等训练预算下的实验显示出提升。",
                 "assessment": {"frontier": 3, "evidence": evidence, "feasibility": 2, "topic": "自我验证"},
             }
-        selected = [entry(0, 1), entry(1, 2), entry(3, 3)]
+        selected = [entry(i, 2) for i in range(5)] + [entry(i, 3) for i in range(6, 11)]
         picks = digest.validate_selection({"recommendations": selected}, papers)
-        self.assertEqual([p.paper for p in picks], [papers[1], papers[0], papers[3]])
+        self.assertEqual([p.paper for p in picks], papers[:5] + papers[6:11])
         report = digest.render({"date": "2026-12-15", "source": "url", "sources": []}, picks)
         self.assertIn(selected[0]["abstract_zh"], report)
-        self.assertIn("本期主推 · 8.0/10", report)
-        self.assertEqual(report.count("/10 · 补充阅读"), 2)
-        for invalid in [selected[:-1], selected + [entry(2, 2)], selected + [selected[1]], []]:
+        self.assertIn("未来一年", report)
+        self.assertEqual(report.count("本期主推 · 8.0/10"), 1)
+        self.assertEqual(report.count("/10 · 补充阅读"), 5)
+        for invalid in [selected[:-1], selected[:-1] + [entry(5, 2)], selected[:-1] + [selected[1]], []]:
             with self.assertRaises(ValueError):
                 digest.validate_selection({"recommendations": invalid}, papers)
+        # Only two embodied candidates. A sixth general AI paper cannot take an unused slot.
+        sparse = papers[:2] + papers[6:]
+        picks = digest.validate_selection({"recommendations": [entry(0, 1), entry(1, 2)] + selected[5:]}, sparse)
+        self.assertEqual([p.paper for p in picks], [papers[1], papers[0]] + papers[6:11])
+        with self.assertRaises(ValueError):
+            digest.validate_selection({"recommendations": selected[:2] + selected[5:] + [entry(11, 3)]}, sparse)
+
+    def test_original_links_reach_translator(self):
+        html = listing(["2612.00001"], 1).decode().replace(
+            "We compare self-play across compute budgets.",
+            'Code at <a class="link-external" href="https://example.org/code">this https URL</a>.',
+        )
+        self.assertEqual(NewListing(html).papers[0].abstract, "Code at https://example.org/code.")
 
     @patch("arxiv_source.time.sleep")
     @patch("arxiv_source.subprocess.run")
@@ -110,7 +144,7 @@ class SelectionTests(unittest.TestCase):
                 patch.object(digest, "fetch_papers", return_value=(["https://arxiv.org/list/cs/new"], [])) as fetch:
             cache = Path(tmp, ".cache")
             cache.mkdir()
-            (cache / "2026-12-16.json").write_text(json.dumps({"papers": []}))
+            (cache / "2026-12-16-bitter-lesson-fields-v2.json").write_text(json.dumps({"papers": []}))
             self.assertEqual(digest.collect(date(2026, 12, 16))["review_version"], digest.POLICY["version"])
             digest.collect(date(2026, 12, 16))
             self.assertIsNone(digest.collect(date(2026, 12, 13))["source"])

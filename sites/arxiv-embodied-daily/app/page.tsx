@@ -2,7 +2,7 @@ import { getPublishedIssue, listIssues } from "../db/issues";
 import { countAdditionalRecommendations, listPersonalRecommendations, type PersonalRecommendation } from "../db/personal-recommendations";
 import firstIssue from "../data/first-issue.json";
 import { hotTopics, isDate, rankPapers, readingPriority, recommendationScore, type Paper } from "../lib/issue";
-import { fields, reviewVersion, supplementBelow } from "../lib/review-policy";
+import { issueFields, perField, previousVersion, reviewVersion, supplementBelow } from "../lib/review-policy";
 import { getChatGPTUser, isIssueOwner } from "./chatgpt-auth";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,8 @@ type ReadingPaper = Omit<Paper, "note"> & { note?: string; personal?: PersonalRe
 function PaperEntry({ paper, rank, canEdit, featured }: { paper: ReadingPaper; rank: number; canEdit: boolean; featured?: boolean }) {
   const { assessment, personal } = paper;
   const score = assessment ? recommendationScore(assessment) : 0;
-  const supplement = paper.review_version === reviewVersion && score < supplementBelow;
+  const translated = paper.review_version === reviewVersion || paper.review_version === previousVersion;
+  const supplement = translated && score < supplementBelow;
   return (
     <li className={featured ? "paper paper-featured" : "paper"} id={"paper-" + paper.arxiv_id}>
       <span className="paper-number" aria-hidden="true">{String(rank).padStart(2, "0")}</span>
@@ -37,7 +38,7 @@ function PaperEntry({ paper, rank, canEdit, featured }: { paper: ReadingPaper; r
         <h3 lang="en">{paper.title}</h3>
         {paper.abstract_zh && (
           <div className="paper-copy">
-            <h4>{paper.review_version === reviewVersion ? "中文摘要 · 原文翻译" : "中文摘要"}</h4>
+            <h4>{translated ? "中文摘要 · 原文翻译" : "中文摘要"}</h4>
             <p>{paper.abstract_zh}</p>
           </div>
         )}
@@ -88,8 +89,12 @@ export default async function Home({
   const selected = typeof date === "string" && isDate(date) ? date : latest;
   const [issue, personal] = await Promise.all([getPublishedIssue(selected), listPersonalRecommendations(selected)]);
   const systemPapers = rankPapers(issue?.papers ?? []);
-  const grouped = systemPapers.length > 0 && systemPapers.every(p => p.review_version === reviewVersion && p.field);
-  const currentRubric = grouped || systemPapers[0]?.review_version === "bitter-lesson-v1";
+  const version = systemPapers[0]?.review_version;
+  const currentRubric = version === reviewVersion;
+  const previousRubric = version === previousVersion || version === "bitter-lesson-v1";
+  const fields = issueFields(systemPapers);
+  const grouped = (currentRubric || version === previousVersion)
+    && systemPapers.every(p => p.field && fields.includes(p.field));
   const top = systemPapers[0];
   const featured = top?.assessment && recommendationScore(top.assessment) >= supplementBelow ? top.arxiv_id : null;
   const weekend = [0, 6].includes(new Date(selected + "T00:00:00Z").getUTCDay());
@@ -137,8 +142,11 @@ export default async function Home({
           <div className="masthead-inner">
             <h1 id="site-title">AI 论文日报</h1>
             <p>
-              从 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 出发，每个领域选读两篇新论文。
-              给系统更多计算，它能靠学习或搜索，自己找到更好的解法吗？
+              {previousRubric ? (
+                <>本期按 <a href="https://www.cs.utexas.edu/~eunsol/courses/data/bitter_lesson.pdf" target="_blank" rel="noreferrer" lang="en">The Bitter Lesson</a> 选读，关注学习和搜索能否替代人工设计。</>
+              ) : currentRubric || !systemPapers.length ? (
+                <>哪些新技术有望在未来一年被广泛采用？每天从 arXiv 新论文中选读具身智能 {perField} 篇、其他 AI {perField} 篇。</>
+              ) : "选读 arXiv 具身智能新论文，提供中文摘要和推荐理由。"}
             </p>
           </div>
           <div className="edition-date">
@@ -194,6 +202,12 @@ export default async function Home({
                     <summary>{currentRubric ? "评分标准" : "本期沿用旧版评分"}</summary>
                     {currentRubric ? (
                       <>
+                        <p>新方法能解决多少团队的实际问题（4 分）？换模型、任务或设备后，效果还有多少证据支持（3 分）？一年内接入现有流程有多容易（3 分）？</p>
+                        <p>评分是根据原摘要对采用前景的判断。同分先看实验证据，再看新能力与需求广度。</p>
+                        <p>每栏独立选 {perField} 篇，候选不足时按实际数量展示。跨领域论文只收录一次，人工推荐另计。</p>
+                      </>
+                    ) : previousRubric ? (
+                      <>
                         <p>根据原摘要判断，学习或搜索替人做了多少决定（4 分），增加计算的效果有多少实验证据（3 分），换任务还需多少人工调整（3 分）。</p>
                         <p>同分时先看计算扩展的证据。研究方向和热度不加分。</p>
                         {grouped && <p>每栏独立选两篇，跨领域论文只收录一次。人工推荐另计。</p>}
@@ -231,7 +245,7 @@ export default async function Home({
                 <div className="empty-state">
                   <p>{!issue ? "这个日期的日报尚未收录。" : weekend
                     ? "北京时间这天是周末，arXiv 没有常规新论文公告。"
-                    : "本期没有五个领域的候选论文。"}</p>
+                    : "本期没有符合条件的 AI 候选论文。"}</p>
                   {selected !== latest && <a href="/">阅读最新一期</a>}
                 </div>
               )}

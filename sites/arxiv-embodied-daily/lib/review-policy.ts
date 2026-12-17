@@ -9,29 +9,38 @@ export const candidateLimit = fields.length * policy.candidates_per_field;
 export const collections = policy.collections;
 export const supplementBelow = policy.supplement_below;
 
-const fieldPatterns = Object.entries(policy.field_patterns).map(([field, pattern]) => ({
-  field, pattern: new RegExp(pattern, "i"),
-}));
-const learning = new RegExp(policy.signals.learning, "i");
+// Published five-column editions keep their original navigation and rubric.
+export const previousVersion = "bitter-lesson-fields-v2";
+const previousFields = ["语言模型", "多模态", "具身智能", "智能驾驶", "扩散模型"];
+
+export function issueFields(papers: { review_version?: string }[]) {
+  return papers[0]?.review_version === previousVersion ? previousFields : fields;
+}
+
+const patterns = Object.fromEntries(
+  Object.entries(policy.patterns).map(([name, pattern]) => [name, new RegExp(pattern, "i")]),
+);
 const signals = Object.entries(policy.signal_weights).map(([key, weight]) => ({
   pattern: new RegExp(policy.signals[key as keyof typeof policy.signal_weights], "i"),
   weight,
 }));
 
-type TextSource = { title: string; abstract: string };
+type TextSource = { title: string; abstract: string; subjects: string[] };
 
-// One primary field per paper. Prefer the title over background in the abstract.
+// Keep the same primary field and exclusions as the local digest.
 export function fieldFor(paper: TextSource) {
-  for (const text of [paper.title, paper.abstract.slice(0, 360), paper.abstract]) {
-    const match = fieldPatterns.find(({ pattern }) => pattern.test(text));
-    if (match) return match.field;
-  }
+  const text = paper.title + " " + paper.abstract;
+  if (patterns.excluded.test(text)) return;
+  const focus = paper.title + " " + paper.abstract.slice(0, 360);
+  if (patterns.driving.test(focus)) return fields[1];
+  if (patterns.embodied.test(focus)
+      || (paper.subjects.includes("cs.RO") && patterns.robot_task.test(text))) return fields[0];
+  if (paper.subjects.some(s => policy.ai_subjects.includes(s)) || patterns.ai.test(text)) return fields[1];
 }
 
 // Signals only prioritize candidates for reading within each field.
 export function candidateRelevance(paper: TextSource) {
   const text = paper.title + " " + paper.abstract;
-  if (!learning.test(text)) return 0;
   return signals.reduce((sum, { pattern, weight }) => sum + (pattern.test(text) ? weight : 0), 0);
 }
 
@@ -48,8 +57,8 @@ export function shortlist<T extends TextSource & { arxiv_id: string }>(papers: I
     .map(({ paper }) => ({ ...paper, field })));
 }
 
-export function fieldCounts(papers: { field?: string }[]) {
-  return Object.fromEntries(fields.map(field => [
+export function fieldCounts(papers: { field?: string }[], columns = fields) {
+  return Object.fromEntries(columns.map(field => [
     field, papers.filter(paper => paper.field === field).length,
   ]));
 }

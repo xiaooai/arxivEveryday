@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { arxivIdPattern } from "./arxiv-id";
-import { fieldCounts, fields, issueLimit, perField, reviewVersion, supplementBelow } from "./review-policy";
+import { fieldCounts, fields, issueLimit, perField, previousVersion, reviewVersion, supplementBelow } from "./review-policy";
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -70,13 +70,14 @@ export function readingPriority(score: number) {
 }
 
 export function rankPapers(papers: Paper[]) {
-  const current = papers.every((paper) => paper.review_version === reviewVersion || paper.review_version === "bitter-lesson-v1");
+  const evidenceFirst = papers.every(({ review_version }) =>
+    review_version === reviewVersion || review_version === previousVersion || review_version === "bitter-lesson-v1");
   return [...papers].sort(({ assessment: first }, { assessment: second }) => {
     if (!first || !second) return Number(Boolean(second)) - Number(Boolean(first));
-    const byMechanism = second.frontier - first.frontier;
+    const byFrontier = second.frontier - first.frontier;
     const byEvidence = second.evidence - first.evidence;
     return recommendationScore(second) - recommendationScore(first)
-      || (current ? byEvidence || byMechanism : byMechanism || byEvidence);
+      || (evidenceFirst ? byEvidence || byFrontier : byFrontier || byEvidence);
   });
 }
 

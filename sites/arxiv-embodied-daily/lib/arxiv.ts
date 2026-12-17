@@ -9,6 +9,12 @@ function compact(text: string) {
   return text.replace(/\s+/g, " ").trim();
 }
 
+// HTMLRewriter exposes the spelling of entities in the original listing.
+function listingText(text: string) {
+  return compact(text).replaceAll("&#39;", "'").replaceAll("&#34;", '"')
+    .replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
+
 export async function fetchPaperTitle(arxivId: string) {
   for (const origin of origins) {
     try {
@@ -37,6 +43,7 @@ async function readListing(response: Response) {
   let heading = "";
   let current: Candidate = { arxiv_id: "", title: "", abstract: "", subjects: [] };
   let rawSubjects = "";
+  let links: string[] = [];
   const papers = new Map<string, Candidate>();
 
   const rewriter = new HTMLRewriter()
@@ -61,6 +68,7 @@ async function readListing(response: Response) {
         if (!firstPublications) return;
         current = { arxiv_id: "", title: "", abstract: "", subjects: [] };
         rawSubjects = "";
+        links = [];
       },
     })
     .on('#articles dt a[title="Abstract"]', {
@@ -73,12 +81,17 @@ async function readListing(response: Response) {
     .on("#articles dd .list-title", { text(text) { if (firstPublications) current.title += text.text; } })
     .on("#articles dd .list-subjects", { text(text) { if (firstPublications) rawSubjects += text.text; } })
     .on("#articles dd p.mathjax", { text(text) { if (firstPublications) current.abstract += text.text; } })
+    .on("#articles dd p.mathjax a.link-external", {
+      element(element) {
+        if (firstPublications) links.push(element.getAttribute("href") ?? "");
+      },
+    })
     .on("#articles dd", {
       element(element) {
         if (!firstPublications) return;
         element.onEndTag(() => {
-          const title = compact(current.title).replace(/^Title:\s*/, "");
-          const abstract = compact(current.abstract);
+          const title = listingText(current.title).replace(/^Title:\s*/, "");
+          const abstract = listingText(current.abstract).replace(/this https? URL/g, match => links.shift() || match);
           if (current.arxiv_id && title && abstract) {
             papers.set(current.arxiv_id, {
               arxiv_id: current.arxiv_id,
